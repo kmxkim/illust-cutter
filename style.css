@@ -53,15 +53,15 @@ body {
 }
 
 .brand-badge {
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #6366f1, #ec4899);
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #8b2635, #5e1722);
+  box-shadow: 0 4px 12px rgba(139, 38, 53, 0.22);
   display: grid;
   place-items: center;
-  font-weight: 800;
-  font-size: 13px;
-  letter-spacing: 0.5px;
+  font-size: 18px;
+  letter-spacing: -1px;
 }
 
 .brand h1 {

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>미리캔버스 PNG 요소 분리기 (3x3 Stock Splitter)</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- JSZip for bulk ZIP download -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- ImageTracerJS for bitmap to SVG vector tracing -->
+  <script src="https://cdn.jsdelivr.net/npm/imagetracerjs@1.2.6/imagetracer_v1.2.6.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">PNG</div>
+        <div>
+          <h1>미리캔버스 3×3 요소 분리기</h1>
+          <p>디자인허브 PNG 승인 규격(투명 배경 · 여백 크롭 · 700px+ · RGB) 자동 변환기</p>
+        </div>
+      </div>
+      <div class="spec-pills">
+        <span class="pill ok">투명 PNG</span>
+        <span class="pill ok">700px ~ 9800px</span>
+        <span class="pill ok">RGB · 50MB 이하</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left: Upload & Controls -->
+      <aside class="sidebar">
+        <section class="card">
+          <h2>1. 이미지 세트 업로드</h2>
+          <label class="dropzone" id="dropzone">
+            <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp" hidden />
+            <div class="dropzone-inner">
+              <div class="icon">🖼️</div>
+              <strong>3×3 이미지 파일 선택</strong>
+              <span>또는 여기에 드래그 앤 드롭</span>
+            </div>
+          </label>
+          <div id="sourceInfo" class="source-info hidden"></div>
+        </section>
+
+        <section class="card">
+          <h2>2. 분할 &amp; 배경 제거 설정</h2>
+
+          <div class="control-group">
+            <label>그리드 분할</label>
+            <div class="row-2">
+              <div>
+                <span class="sub-label">가로 (열)</span>
+                <input type="number" id="colsInput" min="1" max="10" value="3" />
+              </div>
+              <div>
+                <span class="sub-label">세로 (행)</span>
+                <input type="number" id="rowsInput" min="1" max="10" value="3" />
+              </div>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="checkbox-row">
+              <input type="checkbox" id="removeBgCheck" checked />
+              <span>배경 투명화 (흰색/단색 배경 제거)</span>
+            </label>
+          </div>
+
+          <div class="control-group" id="toleranceGroup">
+            <div class="label-row">
+              <label for="toleranceRange">배경 제거 민감도</label>
+              <span id="toleranceVal" class="val-badge">32</span>
+            </div>
+            <input type="range" id="toleranceRange" min="5" max="100" value="32" />
+            <p class="hint">수채화/흰 테두리가 남으면 값을 높이고, 요소 내부가 지워지면 낮추세요.</p>
+          </div>
+
+          <div class="control-group">
+            <div class="label-row">
+              <label for="featherRange">가장자리 부드럽게 (안티앨리어싱)</label>
+              <span id="featherVal" class="val-badge">14</span>
+            </div>
+            <input type="range" id="featherRange" min="0" max="40" value="14" />
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>3. 미리캔버스 규격 출력</h2>
+
+          <div class="control-group">
+            <label for="outputFormatSelect">출력 포맷</label>
+            <select id="outputFormatSelect">
+              <option value="png" selected>PNG (120dpi · 수채화/일러스트)</option>
+              <option value="svg">SVG (벡터 · 150KB 이하 · 색상변경)</option>
+            </select>
+          </div>
+
+          <div class="control-group" id="targetSizeGroup">
+            <label for="targetSizeSelect">출력 가로 크기 (크롭 후 최소 기준)</label>
+            <select id="targetSizeSelect">
+              <option value="700">가로 700 px (아이콘·캐릭터 최소)</option>
+              <option value="1500" selected>가로 1,500 px (일러스트 권장)</option>
+              <option value="2000">가로 2,000 px (고해상도)</option>
+              <option value="3000">가로 3,000 px (초고해상도)</option>
+              <option value="original">원본 크기 유지</option>
+            </select>
+          </div>
+
+          <div class="control-group hidden" id="svgColorsGroup">
+            <div class="label-row">
+              <label for="svgColorsRange">SVG 색상 수 (커스터마이징용)</label>
+              <span id="svgColorsVal" class="val-badge">3 색</span>
+            </div>
+            <input type="range" id="svgColorsRange" min="2" max="8" value="3" />
+            <p class="hint">색상 수를 줄일수록 패스가 단순해져 150KB 이하로 가벼워집니다.</p>
+          </div>
+
+          <div class="control-group">
+            <div class="label-row">
+              <label for="paddingRange">투명 여백 (크롭 후 패딩)</label>
+              <span id="paddingVal" class="val-badge">0 px</span>
+            </div>
+            <input type="range" id="paddingRange" min="0" max="100" value="0" />
+            <p class="hint">기본 0 px로 빈 여백 없이 타이트하게 크롭됩니다.</p>
+          </div>
+
+          <div class="control-group">
+            <label for="prefixInput">파일명 접두사</label>
+            <input type="text" id="prefixInput" value="element" placeholder="예: christmas_2026" />
+          </div>
+
+          <button id="processBtn" class="btn primary" disabled>요소 분리 및 규격 변환</button>
+          <button id="downloadAllBtn" class="btn secondary" disabled>전체 ZIP 다운로드 (0개)</button>
+        </section>
+      </aside>
+
+      <!-- Right: Preview Grid -->
+      <section class="preview-area">
+        <div class="preview-header">
+          <div>
+            <h2>분리된 단일 요소 미리보기</h2>
+            <p id="statusText">왼쪽에서 3×3 이미지를 업로드하면 자동으로 9개 요소로 분리합니다.</p>
+          </div>
+          <div class="bg-toggle">
+            <span>배경 미리보기:</span>
+            <button class="chip active" data-bg="checker">체크무늬(투명)</button>
+            <button class="chip" data-bg="dark">어두운 배경</button>
+            <button class="chip" data-bg="light">흰 배경</button>
+          </div>
+        </div>
+
+        <div id="emptyState" class="empty-state">
+          <div class="empty-icon">✨</div>
+          <h3>미리캔버스 승인 규격에 딱 맞게 자동 변환</h3>
+          <ul>
+            <li>3×3 그리드 자동 분할 및 불필요한 투명 여백 자동 크롭</li>
+            <li>흰색/단색 배경 자동 투명화 (가장자리 매끄럽게 처리)</li>
+            <li>700px 이상(권장 1,500px) 고해상도 RGB PNG 출력</li>
+            <li>승인 규격 충족 여부 실시간 체크 &amp; ZIP 일괄 다운로드</li>
+          </ul>
+        </div>
+
+        <div id="resultsGrid" class="results-grid hidden"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

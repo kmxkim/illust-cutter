@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Illust-Cutter</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✂️</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%238b2635'/%3E%3Crect x='14' y='14' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Crect x='33' y='14' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='14' y='33' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='36' y='36' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Cpath d='M10 31H54M31 10V54' stroke='%23f7f3ee' stroke-width='2' stroke-dasharray='3 3' opacity='0.75'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="style.css" />
   <!-- JSZip for bulk ZIP download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -15,10 +15,18 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-badge">🖼️✂️</div>
+        <div class="brand-badge" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="4" width="10" height="10" rx="2.2" fill="#fffdfb"/>
+            <rect x="17" y="4" width="10" height="10" rx="2.2" fill="#fffdfb" fill-opacity="0.45"/>
+            <rect x="4" y="17" width="10" height="10" rx="2.2" fill="#fffdfb" fill-opacity="0.45"/>
+            <rect x="19" y="19" width="10" height="10" rx="2.2" fill="#fffdfb"/>
+            <path d="M2 15.5H30M15.5 2V30" stroke="#fffdfb" stroke-width="1.5" stroke-dasharray="2.5 2.5" stroke-opacity="0.8"/>
+          </svg>
+        </div>
         <div>
-          <h1>미리캔버스 3×3 요소 분리기</h1>
-          <p>디자인허브 PNG 승인 규격(투명 배경 · 여백 크롭 · 700px+ · RGB) 자동 변환기</p>
+          <h1>Illust-Cutter</h1>
+          <p>스탁 일러스트 · 레터링 세트를 PNG(120dpi) &amp; SVG 규격으로 자동 분리·크롭</p>
         </div>
       </div>
       <div class="spec-pills">

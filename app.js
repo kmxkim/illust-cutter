@@ -159,18 +159,17 @@ async function processAll() {
   for (let fIdx = 0; fIdx < sourceImages.length; fIdx++) {
     const { img, baseName } = sourceImages[fIdx];
     const filePrefix = isBatch ? baseName : (customPrefix || 'element');
-    const cellW = Math.floor(img.width / cols);
-    const cellH = Math.floor(img.height / rows);
+    const { xCuts, yCuts } = findSmartGridCuts(img, cols, rows, tolerance);
 
     statusText.textContent = `[${fIdx + 1}/${sourceImages.length}] ${baseName} 분리 및 ${outputFormat.toUpperCase()} 변환 중...`;
 
     let index = 1;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const sx = c * cellW;
-        const sy = r * cellH;
-        const sw = c === cols - 1 ? img.width - sx : cellW;
-        const sh = r === rows - 1 ? img.height - sy : cellH;
+        const sx = xCuts[c];
+        const sy = yCuts[r];
+        const sw = xCuts[c + 1] - sx;
+        const sh = yCuts[r + 1] - sy;
 
         const item = await processCell(
           img,
@@ -196,6 +195,74 @@ async function processAll() {
   downloadAllBtn.disabled = processedItems.length === 0;
   downloadAllBtn.textContent = `전체 ZIP 다운로드 (${processedItems.length}개)`;
   statusText.textContent = `총 ${processedItems.length}개의 단일 ${outputFormat.toUpperCase()} 요소가 준비되었습니다.`;
+}
+
+function findSmartGridCuts(img, cols, rows, tolerance) {
+  const w = img.width;
+  const h = img.height;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, w, h).data;
+  const [bgR, bgG, bgB] = sampleBackgroundColor(data, w, h);
+
+  const isForeground = (x, y) => {
+    const p = (y * w + x) * 4;
+    if (data[p + 3] <= 20) return false;
+    const dr = data[p] - bgR;
+    const dg = data[p + 1] - bgG;
+    const db = data[p + 2] - bgB;
+    return Math.sqrt(dr * dr + dg * dg + db * db) > tolerance;
+  };
+
+  // Search +/- 12% around each uniform grid line for the cleanest empty gap
+  const xCuts = [0];
+  const xMargin = Math.floor((w / cols) * 0.35);
+  for (let c = 1; c < cols; c++) {
+    const nominal = Math.round((w * c) / cols);
+    const start = Math.max(xCuts[c - 1] + 20, nominal - xMargin);
+    const end = Math.min(w - 20, nominal + xMargin);
+    let bestX = nominal;
+    let minHits = Infinity;
+    for (let x = start; x <= end; x++) {
+      let hits = 0;
+      for (let y = 0; y < h; y += 2) {
+        if (isForeground(x, y)) hits++;
+      }
+      if (hits < minHits || (hits === minHits && Math.abs(x - nominal) < Math.abs(bestX - nominal))) {
+        minHits = hits;
+        bestX = x;
+      }
+    }
+    xCuts.push(bestX);
+  }
+  xCuts.push(w);
+
+  const yCuts = [0];
+  const yMargin = Math.floor((h / rows) * 0.35);
+  for (let r = 1; r < rows; r++) {
+    const nominal = Math.round((h * r) / rows);
+    const start = Math.max(yCuts[r - 1] + 20, nominal - yMargin);
+    const end = Math.min(h - 20, nominal + yMargin);
+    let bestY = nominal;
+    let minHits = Infinity;
+    for (let y = start; y <= end; y++) {
+      let hits = 0;
+      for (let x = 0; x < w; x += 2) {
+        if (isForeground(x, y)) hits++;
+      }
+      if (hits < minHits || (hits === minHits && Math.abs(y - nominal) < Math.abs(bestY - nominal))) {
+        minHits = hits;
+        bestY = y;
+      }
+    }
+    yCuts.push(bestY);
+  }
+  yCuts.push(h);
+
+  return { xCuts, yCuts };
 }
 
 function sampleBackgroundColor(data, width, height) {

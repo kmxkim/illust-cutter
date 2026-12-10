@@ -159,17 +159,18 @@ async function processAll() {
   for (let fIdx = 0; fIdx < sourceImages.length; fIdx++) {
     const { img, baseName } = sourceImages[fIdx];
     const filePrefix = isBatch ? baseName : (customPrefix || 'element');
-    const { xCuts, yCuts } = findSmartGridCuts(img, cols, rows, tolerance);
+    const { yCuts, xCutsPerRow } = findSmartGridCuts(img, cols, rows, tolerance);
 
     statusText.textContent = `[${fIdx + 1}/${sourceImages.length}] ${baseName} 분리 및 ${outputFormat.toUpperCase()} 변환 중...`;
 
     let index = 1;
     for (let r = 0; r < rows; r++) {
+      const sy = yCuts[r];
+      const sh = yCuts[r + 1] - sy;
+      const xCuts = xCutsPerRow[r];
       for (let c = 0; c < cols; c++) {
         const sx = xCuts[c];
-        const sy = yCuts[r];
         const sw = xCuts[c + 1] - sx;
-        const sh = yCuts[r + 1] - sy;
 
         const item = await processCell(
           img,
@@ -217,29 +218,6 @@ function findSmartGridCuts(img, cols, rows, tolerance) {
     return Math.sqrt(dr * dr + dg * dg + db * db) > tolerance;
   };
 
-  // Search +/- 12% around each uniform grid line for the cleanest empty gap
-  const xCuts = [0];
-  const xMargin = Math.floor((w / cols) * 0.35);
-  for (let c = 1; c < cols; c++) {
-    const nominal = Math.round((w * c) / cols);
-    const start = Math.max(xCuts[c - 1] + 20, nominal - xMargin);
-    const end = Math.min(w - 20, nominal + xMargin);
-    let bestX = nominal;
-    let minHits = Infinity;
-    for (let x = start; x <= end; x++) {
-      let hits = 0;
-      for (let y = 0; y < h; y += 2) {
-        if (isForeground(x, y)) hits++;
-      }
-      if (hits < minHits || (hits === minHits && Math.abs(x - nominal) < Math.abs(bestX - nominal))) {
-        minHits = hits;
-        bestX = x;
-      }
-    }
-    xCuts.push(bestX);
-  }
-  xCuts.push(w);
-
   const yCuts = [0];
   const yMargin = Math.floor((h / rows) * 0.35);
   for (let r = 1; r < rows; r++) {
@@ -262,7 +240,36 @@ function findSmartGridCuts(img, cols, rows, tolerance) {
   }
   yCuts.push(h);
 
-  return { xCuts, yCuts };
+  // Find X cuts independently for each row so other rows don't interfere
+  const xCutsPerRow = [];
+  const xMargin = Math.floor((w / cols) * 0.35);
+  for (let r = 0; r < rows; r++) {
+    const yStart = yCuts[r];
+    const yEnd = yCuts[r + 1];
+    const xCuts = [0];
+    for (let c = 1; c < cols; c++) {
+      const nominal = Math.round((w * c) / cols);
+      const start = Math.max(xCuts[c - 1] + 20, nominal - xMargin);
+      const end = Math.min(w - 20, nominal + xMargin);
+      let bestX = nominal;
+      let minHits = Infinity;
+      for (let x = start; x <= end; x++) {
+        let hits = 0;
+        for (let y = yStart; y < yEnd; y += 2) {
+          if (isForeground(x, y)) hits++;
+        }
+        if (hits < minHits || (hits === minHits && Math.abs(x - nominal) < Math.abs(bestX - nominal))) {
+          minHits = hits;
+          bestX = x;
+        }
+      }
+      xCuts.push(bestX);
+    }
+    xCuts.push(w);
+    xCutsPerRow.push(xCuts);
+  }
+
+  return { yCuts, xCutsPerRow };
 }
 
 function sampleBackgroundColor(data, width, height) {

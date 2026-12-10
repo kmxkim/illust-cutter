@@ -73,14 +73,14 @@ dropzone.addEventListener('dragleave', () => {
 dropzone.addEventListener('drop', (e) => {
   e.preventDefault();
   dropzone.classList.remove('dragover');
-  if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-    loadImageFile(e.dataTransfer.files[0]);
+  if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+    loadImageFiles(e.dataTransfer.files);
   }
 });
 
 fileInput.addEventListener('change', (e) => {
-  if (e.target.files && e.target.files[0]) {
-    loadImageFile(e.target.files[0]);
+  if (e.target.files && e.target.files.length > 0) {
+    loadImageFiles(e.target.files);
   }
 });
 
@@ -121,12 +121,33 @@ function readFileAsImage(file) {
   });
 }
 
-async function loadImageFile(file) {
-  const img = await readFileAsImage(file);
-  const baseName = file.name.replace(/\.[^.]+$/, '');
-  sourceImages = [{ img, baseName }];
-  sourceInfo.classList.remove('hidden');
-  sourceInfo.textContent = `원본: ${file.name} (${img.width} × ${img.height} px)`;
+async function loadImageFiles(fileList) {
+  const files = Array.from(fileList)
+    .filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+  if (files.length === 0) {
+    alert('이미지 파일(PNG/JPG/WEBP)을 선택해 주세요.');
+    return;
+  }
+
+  if (files.length === 1) {
+    const img = await readFileAsImage(files[0]);
+    const baseName = files[0].name.replace(/\.[^.]+$/, '');
+    sourceImages = [{ img, baseName }];
+    sourceInfo.classList.remove('hidden');
+    sourceInfo.textContent = `원본: ${files[0].name} (${img.width} × ${img.height} px)`;
+  } else {
+    statusText.textContent = `${files.length}개 이미지 파일 불러오는 중...`;
+    const loaded = [];
+    for (const file of files) {
+      const img = await readFileAsImage(file);
+      loaded.push({ img, baseName: file.name.replace(/\.[^.]+$/, '') });
+    }
+    sourceImages = loaded;
+    sourceInfo.classList.remove('hidden');
+    sourceInfo.textContent = `다중 선택: ${files.length}개 이미지 로드됨`;
+  }
   processBtn.disabled = false;
   processAll();
 }

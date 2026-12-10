@@ -1,4 +1,5 @@
 const fileInput = document.getElementById('fileInput');
+const folderInput = document.getElementById('folderInput');
 const dropzone = document.getElementById('dropzone');
 const sourceInfo = document.getElementById('sourceInfo');
 const colsInput = document.getElementById('colsInput');
@@ -18,14 +19,14 @@ const paddingRange = document.getElementById('paddingRange');
 const paddingVal = document.getElementById('paddingVal');
 const prefixInput = document.getElementById('prefixInput');
 const processBtn = document.getElementById('processBtn');
+const saveToFolderBtn = document.getElementById('saveToFolderBtn');
 const downloadAllBtn = document.getElementById('downloadAllBtn');
 const emptyState = document.getElementById('emptyState');
 const resultsGrid = document.getElementById('resultsGrid');
 const statusText = document.getElementById('statusText');
 
-let sourceImage = null;
-let sourceFileName = 'element';
-let processedItems = []; // { name, blob, url, width, height, sizeBytes }
+let sourceImages = []; // { img, baseName }
+let processedItems = []; // { name, format, blob, url, width, height, sizeBytes }
 let currentBgClass = 'bg-checker';
 
 // Range UI bindings
@@ -83,27 +84,57 @@ fileInput.addEventListener('change', (e) => {
   }
 });
 
-function loadImageFile(file) {
-  const reader = new FileReader();
-  reader.onload = (ev) => {
-    const img = new Image();
-    img.onload = () => {
-      sourceImage = img;
-      sourceFileName = file.name.replace(/\.[^.]+$/, '');
-      sourceInfo.classList.remove('hidden');
-      sourceInfo.textContent = `원본: ${file.name} (${img.width} × ${img.height} px)`;
-      processBtn.disabled = false;
-      processAll();
+folderInput.addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || [])
+    .filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+  if (files.length === 0) {
+    alert('선택한 폴더에 이미지 파일(PNG/JPG/WEBP)이 없습니다.');
+    return;
+  }
+
+  statusText.textContent = `${files.length}개 이미지 파일 불러오는 중...`;
+  const loaded = [];
+  for (const file of files) {
+    const img = await readFileAsImage(file);
+    loaded.push({ img, baseName: file.name.replace(/\.[^.]+$/, '') });
+  }
+  sourceImages = loaded;
+  sourceInfo.classList.remove('hidden');
+  sourceInfo.textContent = `폴더 배치: ${files.length}개 이미지 로드됨`;
+  processBtn.disabled = false;
+  processAll();
+});
+
+function readFileAsImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = ev.target.result;
     };
-    img.src = ev.target.result;
-  };
-  reader.readAsDataURL(file);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function loadImageFile(file) {
+  const img = await readFileAsImage(file);
+  const baseName = file.name.replace(/\.[^.]+$/, '');
+  sourceImages = [{ img, baseName }];
+  sourceInfo.classList.remove('hidden');
+  sourceInfo.textContent = `원본: ${file.name} (${img.width} × ${img.height} px)`;
+  processBtn.disabled = false;
+  processAll();
 }
 
 processBtn.addEventListener('click', processAll);
 
 async function processAll() {
-  if (!sourceImage) return;
+  if (sourceImages.length === 0) return;
 
   // Revoke old URLs
   processedItems.forEach((item) => URL.revokeObjectURL(item.url));
@@ -118,44 +149,53 @@ async function processAll() {
   const outputFormat = outputFormatSelect.value;
   const svgColors = parseInt(svgColorsRange.value, 10);
   const padding = parseInt(paddingRange.value, 10);
-  const prefix = (prefixInput.value || 'element').trim();
+  const customPrefix = (prefixInput.value || '').trim();
+  const isBatch = sourceImages.length > 1;
 
-  const cellW = Math.floor(sourceImage.width / cols);
-  const cellH = Math.floor(sourceImage.height / rows);
-
-  statusText.textContent = `${cols * rows}개 요소 분리 및 ${outputFormat.toUpperCase()} 변환 중...`;
   processBtn.disabled = true;
+  saveToFolderBtn.disabled = true;
+  downloadAllBtn.disabled = true;
 
-  let index = 1;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const sx = c * cellW;
-      const sy = r * cellH;
-      const sw = c === cols - 1 ? sourceImage.width - sx : cellW;
-      const sh = r === rows - 1 ? sourceImage.height - sy : cellH;
+  for (let fIdx = 0; fIdx < sourceImages.length; fIdx++) {
+    const { img, baseName } = sourceImages[fIdx];
+    const filePrefix = isBatch ? baseName : (customPrefix || 'element');
+    const cellW = Math.floor(img.width / cols);
+    const cellH = Math.floor(img.height / rows);
 
-      const item = await processCell(
-        sourceImage,
-        sx,
-        sy,
-        sw,
-        sh,
-        { removeBg, tolerance, feather, targetSize, padding, outputFormat, svgColors },
-        `${prefix}_${String(index).padStart(2, '0')}.${outputFormat}`
-      );
+    statusText.textContent = `[${fIdx + 1}/${sourceImages.length}] ${baseName} 분리 및 ${outputFormat.toUpperCase()} 변환 중...`;
 
-      if (item) {
-        processedItems.push(item);
+    let index = 1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const sx = c * cellW;
+        const sy = r * cellH;
+        const sw = c === cols - 1 ? img.width - sx : cellW;
+        const sh = r === rows - 1 ? img.height - sy : cellH;
+
+        const item = await processCell(
+          img,
+          sx,
+          sy,
+          sw,
+          sh,
+          { removeBg, tolerance, feather, targetSize, padding, outputFormat, svgColors },
+          `${filePrefix}_${String(index).padStart(2, '0')}.${outputFormat}`
+        );
+
+        if (item) {
+          processedItems.push(item);
+        }
+        index++;
       }
-      index++;
     }
   }
 
   renderResults();
   processBtn.disabled = false;
+  saveToFolderBtn.disabled = processedItems.length === 0;
   downloadAllBtn.disabled = processedItems.length === 0;
   downloadAllBtn.textContent = `전체 ZIP 다운로드 (${processedItems.length}개)`;
-  statusText.textContent = `총 ${processedItems.length}개의 단일 PNG 요소가 미리캔버스 규격으로 준비되었습니다.`;
+  statusText.textContent = `총 ${processedItems.length}개의 단일 ${outputFormat.toUpperCase()} 요소가 준비되었습니다.`;
 }
 
 function sampleBackgroundColor(data, width, height) {
@@ -437,6 +477,38 @@ function renderResults() {
     resultsGrid.appendChild(card);
   });
 }
+
+saveToFolderBtn.addEventListener('click', async () => {
+  if (processedItems.length === 0) return;
+  if (!window.showDirectoryPicker) {
+    alert('이 브라우저는 폴더 직접 저장을 지원하지 않습니다. Chrome 또는 Edge를 사용하거나 ZIP 다운로드를 이용해 주세요.');
+    return;
+  }
+
+  try {
+    const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    saveToFolderBtn.disabled = true;
+    for (let i = 0; i < processedItems.length; i++) {
+      const item = processedItems[i];
+      saveToFolderBtn.textContent = `저장 중... (${i + 1}/${processedItems.length})`;
+      const fileHandle = await dirHandle.getFileHandle(item.name, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(item.blob);
+      await writable.close();
+    }
+    saveToFolderBtn.textContent = `✅ ${processedItems.length}개 저장 완료`;
+    setTimeout(() => {
+      saveToFolderBtn.textContent = '📁 폴더에 낱개 파일 저장';
+      saveToFolderBtn.disabled = false;
+    }, 2500);
+  } catch (err) {
+    if (err.name !== 'AbortError') {
+      alert(`폴더 저장 중 오류가 발생했습니다: ${err.message}`);
+    }
+    saveToFolderBtn.textContent = '📁 폴더에 낱개 파일 저장';
+    saveToFolderBtn.disabled = false;
+  }
+});
 
 downloadAllBtn.addEventListener('click', async () => {
   if (processedItems.length === 0) return;

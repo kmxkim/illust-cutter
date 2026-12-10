@@ -49,6 +49,10 @@
               <span>또는 여기에 드래그 앤 드롭</span>
             </div>
           </label>
+          <label class="btn secondary" style="display:block; text-align:center; margin-top:10px; cursor:pointer;">
+            <input type="file" id="folderInput" webkitdirectory multiple hidden />
+            📁 폴더 일괄 선택 (배치 작업)
+          </label>
           <div id="sourceInfo" class="source-info hidden"></div>
         </section>
 
@@ -140,6 +144,7 @@
           </div>
 
           <button id="processBtn" class="btn primary" disabled>요소 분리 및 규격 변환</button>
+          <button id="saveToFolderBtn" class="btn secondary" style="margin-bottom:8px;" disabled>📁 폴더에 낱개 파일 저장</button>
           <button id="downloadAllBtn" class="btn secondary" disabled>전체 ZIP 다운로드 (0개)</button>
         </section>
       </aside>

@@ -62,6 +62,10 @@ document.querySelectorAll('.bg-toggle .chip').forEach((btn) => {
   });
 });
 
+// Prevent browser from opening dropped files outside dropzone
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
 // Drag & Drop
 dropzone.addEventListener('dragover', (e) => {
   e.preventDefault();
@@ -81,6 +85,7 @@ dropzone.addEventListener('drop', (e) => {
 fileInput.addEventListener('change', (e) => {
   if (e.target.files && e.target.files.length > 0) {
     loadImageFiles(e.target.files);
+    e.target.value = '';
   }
 });
 

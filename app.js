@@ -24,10 +24,83 @@ const downloadAllBtn = document.getElementById('downloadAllBtn');
 const emptyState = document.getElementById('emptyState');
 const resultsGrid = document.getElementById('resultsGrid');
 const statusText = document.getElementById('statusText');
+const specPills = document.getElementById('specPills');
+const outputSectionTitle = document.getElementById('outputSectionTitle');
+const targetSizeLabel = document.getElementById('targetSizeLabel');
 
 let sourceImages = []; // { img, baseName }
-let processedItems = []; // { name, format, blob, url, width, height, sizeBytes }
+let processedItems = []; // { name, format, blob, url, width, height, sizeBytes, dpi, platform }
 let currentBgClass = 'bg-checker';
+let currentPlatform = 'miri';
+
+const PLATFORM_CONFIG = {
+  miri: {
+    title: '3. 미리캔버스 규격 출력',
+    pngLabel: 'PNG (120dpi · 수채화/일러스트)',
+    sizeLabel: '출력 가로 크기 (크롭 후 최소 기준)',
+    dpi: 120,
+    pills: ['투명 PNG · 120dpi', '가로 1,500px+', 'RGB · 50MB 이하'],
+    sizes: [
+      { value: '700', label: '가로 700 px (아이콘·캐릭터 최소)' },
+      { value: '1500', label: '가로 1,500 px (일러스트 권장)', selected: true },
+      { value: '2000', label: '가로 2,000 px (고해상도)' },
+      { value: '3000', label: '가로 3,000 px (초고해상도)' },
+      { value: 'original', label: '원본 크기 유지' },
+    ],
+  },
+  adobe: {
+    title: '3. Adobe Stock 업스케일 출력',
+    pngLabel: 'PNG (300dpi · Adobe Stock 권장)',
+    sizeLabel: '업스케일 해상도 (크롭 후 최소 4MP 보장)',
+    dpi: 300,
+    pills: ['투명 PNG · 300dpi', '최소 4MP (400만 화소)+', '45MB 이하'],
+    sizes: [
+      { value: 'mp:4.2', label: '4.2 MP 자동 업스케일 (4MP 최소 충족 · 권장)', selected: true },
+      { value: 'mp:6.0', label: '6.0 MP 고화질 업스케일' },
+      { value: 'mp:8.0', label: '8.0 MP 초고화질 업스케일' },
+      { value: 'long:4000', label: '긴 변 4,000 px (초대형)' },
+    ],
+  },
+};
+
+function applyPlatformMode(platform) {
+  currentPlatform = platform === 'adobe' ? 'adobe' : 'miri';
+  const cfg = PLATFORM_CONFIG[currentPlatform];
+
+  document.querySelectorAll('.platform-tab').forEach((tab) => {
+    const isActive = tab.dataset.platform === currentPlatform;
+    tab.classList.toggle('active', isActive);
+    tab.setAttribute('aria-selected', String(isActive));
+  });
+
+  if (specPills) {
+    specPills.innerHTML = cfg.pills.map((p) => `<span class="pill ok">${p}</span>`).join('');
+  }
+  if (outputSectionTitle) outputSectionTitle.textContent = cfg.title;
+  if (targetSizeLabel) targetSizeLabel.textContent = cfg.sizeLabel;
+  if (outputFormatSelect && outputFormatSelect.options[0]) {
+    outputFormatSelect.options[0].textContent = cfg.pngLabel;
+  }
+  if (targetSizeSelect) {
+    targetSizeSelect.innerHTML = cfg.sizes
+      .map((s) => `<option value="${s.value}"${s.selected ? ' selected' : ''}>${s.label}</option>`)
+      .join('');
+  }
+
+  const smPlatform = document.getElementById('smPlatform');
+  if (smPlatform && smPlatform.value !== currentPlatform) {
+    smPlatform.value = currentPlatform;
+    smPlatform.dispatchEvent(new Event('change'));
+  }
+
+  if (sourceImages.length > 0) {
+    processAll();
+  }
+}
+
+document.querySelectorAll('.platform-tab').forEach((tab) => {
+  tab.addEventListener('click', () => applyPlatformMode(tab.dataset.platform));
+});
 
 // Range UI bindings
 toleranceRange.addEventListener('input', () => {
@@ -175,6 +248,7 @@ async function processAll() {
   const outputFormat = outputFormatSelect.value;
   const svgColors = parseInt(svgColorsRange.value, 10);
   const padding = parseInt(paddingRange.value, 10);
+  const dpi = PLATFORM_CONFIG[currentPlatform].dpi;
   const customPrefix = (prefixInput.value || '').trim();
   const isBatch = sourceImages.length > 1;
 
@@ -187,7 +261,7 @@ async function processAll() {
     const filePrefix = isBatch ? baseName : (customPrefix || 'element');
     const { yCuts, xCutsPerRow } = findSmartGridCuts(img, cols, rows, tolerance);
 
-    statusText.textContent = `[${fIdx + 1}/${sourceImages.length}] ${baseName} 분리 및 ${outputFormat.toUpperCase()} 변환 중...`;
+    statusText.textContent = `[${fIdx + 1}/${sourceImages.length}] ${baseName} 분리 및 ${outputFormat.toUpperCase()} (${dpi}dpi) 변환 중...`;
 
     let index = 1;
     for (let r = 0; r < rows; r++) {
@@ -204,7 +278,7 @@ async function processAll() {
           sy,
           sw,
           sh,
-          { removeBg, tolerance, feather, targetSize, padding, outputFormat, svgColors },
+          { removeBg, tolerance, feather, targetSize, padding, outputFormat, svgColors, dpi, platform: currentPlatform },
           `${filePrefix}_${String(index).padStart(2, '0')}.${outputFormat}`
         );
 
@@ -455,7 +529,17 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
   let outContentW = cropW;
   let outContentH = cropH;
 
-  if (opts.targetSize !== 'original') {
+  if (opts.targetSize && opts.targetSize.startsWith('mp:')) {
+    const targetMP = parseFloat(opts.targetSize.slice(3)) * 1000000;
+    const scale = Math.sqrt(targetMP / (cropW * cropH));
+    outContentW = Math.ceil(cropW * scale);
+    outContentH = Math.ceil(cropH * scale);
+  } else if (opts.targetSize && opts.targetSize.startsWith('long:')) {
+    const targetLong = parseInt(opts.targetSize.slice(5), 10);
+    const scale = targetLong / Math.max(cropW, cropH);
+    outContentW = Math.round(cropW * scale);
+    outContentH = Math.round(cropH * scale);
+  } else if (opts.targetSize !== 'original') {
     const targetWidth = parseInt(opts.targetSize, 10);
     const scale = targetWidth / cropW;
     outContentW = Math.round(cropW * scale);
@@ -511,7 +595,8 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
   }
 
   const rawBlob = await new Promise((resolve) => outCanvas.toBlob(resolve, 'image/png'));
-  const blob = await injectPngDpi(rawBlob, 120);
+  const dpi = opts.dpi || 120;
+  const blob = await injectPngDpi(rawBlob, dpi);
   const url = URL.createObjectURL(blob);
 
   return {
@@ -522,6 +607,8 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
     width: finalW,
     height: finalH,
     sizeBytes: blob.size,
+    dpi,
+    platform: opts.platform || 'miri',
   };
 }
 
@@ -538,16 +625,23 @@ function renderResults() {
 
   processedItems.forEach((item) => {
     const longSide = Math.max(item.width, item.height);
+    const mp = (item.width * item.height) / 1000000;
     const isSvg = item.format === 'svg';
+    const isAdobe = (item.platform || currentPlatform) === 'adobe';
     const isSpecOk = isSvg
       ? item.sizeBytes <= 150 * 1024 && longSide <= 6000
-      : longSide >= 700 && longSide <= 9800 && item.sizeBytes <= 50 * 1024 * 1024;
+      : isAdobe
+        ? mp >= 4.0 && mp <= 100.0 && item.sizeBytes <= 45 * 1024 * 1024
+        : longSide >= 700 && longSide <= 9800 && item.sizeBytes <= 50 * 1024 * 1024;
     const badgeText = isSpecOk
-      ? '규격 충족'
+      ? (isAdobe && !isSvg ? `${mp.toFixed(1)} MP · 규격 충족` : '규격 충족')
       : isSvg
         ? '150KB 초과'
-        : '700px 미만';
+        : isAdobe
+          ? `4MP 미만 (${mp.toFixed(1)} MP)`
+          : '700px 미만';
     const sizeKB = (item.sizeBytes / 1024).toFixed(1);
+    const dpiLabel = item.dpi || 120;
 
     const card = document.createElement('div');
     card.className = 'item-card';
@@ -560,7 +654,7 @@ function renderResults() {
           <span>${item.name}</span>
           <span class="spec-badge ${isSpecOk ? 'pass' : 'warn'}">${badgeText}</span>
         </div>
-        <div class="item-dims">${item.width} × ${item.height} px · ${sizeKB} KB · ${isSvg ? '벡터 SVG' : '투명 PNG'}</div>
+        <div class="item-dims">${item.width} × ${item.height} px · ${sizeKB} KB · ${isSvg ? '벡터 SVG' : `${dpiLabel}dpi 투명 PNG`}</div>
         <div class="item-actions">
           <button class="btn-sm download-one">${isSvg ? 'SVG' : 'PNG'} 다운로드</button>
         </div>

@@ -30,9 +30,15 @@
         </div>
       </div>
       <div class="spec-pills">
-        <span class="pill ok">투명 PNG</span>
-        <span class="pill ok">700px ~ 9800px</span>
-        <span class="pill ok">RGB · 50MB 이하</span>
+        <div class="platform-tabs" role="tablist" aria-label="판매 플랫폼 선택">
+          <button class="platform-tab active" data-platform="miri" role="tab" aria-selected="true">미리캔버스</button>
+          <button class="platform-tab" data-platform="adobe" role="tab" aria-selected="false">Adobe Stock</button>
+        </div>
+        <div id="specPills" class="spec-pills">
+          <span class="pill ok">투명 PNG · 120dpi</span>
+          <span class="pill ok">가로 1,500px+</span>
+          <span class="pill ok">RGB · 50MB 이하</span>
+        </div>
       </div>
     </header>
 
@@ -99,7 +105,7 @@
         </section>
 
         <section class="card">
-          <h2>3. 미리캔버스 규격 출력</h2>
+          <h2 id="outputSectionTitle">3. 미리캔버스 규격 출력</h2>
 
           <div class="control-group">
             <label for="outputFormatSelect">출력 포맷</label>
@@ -110,7 +116,7 @@
           </div>
 
           <div class="control-group" id="targetSizeGroup">
-            <label for="targetSizeSelect">출력 가로 크기 (크롭 후 최소 기준)</label>
+            <label for="targetSizeSelect" id="targetSizeLabel">출력 가로 크기 (크롭 후 최소 기준)</label>
             <select id="targetSizeSelect">
               <option value="700">가로 700 px (아이콘·캐릭터 최소)</option>
               <option value="1500" selected>가로 1,500 px (일러스트 권장)</option>

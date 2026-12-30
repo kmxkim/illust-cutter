@@ -41,7 +41,7 @@ const PLATFORM_CONFIG = {
     pngLabel: 'PNG (300dpi · 수채화/일러스트)',
     sizeLabel: '출력 짧은 변 (크롭 후 최소 기준)',
     dpi: 300,
-    pills: ['투명 PNG · 300dpi', '짧은 변 1,500px+', 'RGB · 50MB 이하'],
+    pills: ['짧은 변 1,500px+', '투명 PNG · 300dpi', 'RGB · 50MB 이하'],
     sizes: [
       { value: '700', label: '짧은 변 700 px (아이콘·캐릭터 최소)' },
       { value: '1500', label: '짧은 변 1,500 px (일러스트 권장)', selected: true },
@@ -55,7 +55,7 @@ const PLATFORM_CONFIG = {
     pngLabel: 'PNG (300dpi · Adobe Stock 권장)',
     sizeLabel: '업스케일 해상도 (크롭 후 최소 4MP 보장)',
     dpi: 300,
-    pills: ['투명 PNG · 300dpi', '최소 4MP (400만 화소)+', '45MB 이하'],
+    pills: ['최소 4MP (400만 화소)+', '투명 PNG · 300dpi', '45MB 이하'],
     sizes: [
       { value: 'mp:4.2', label: '4.2 MP 자동 업스케일 (4MP 최소 충족 · 권장)', selected: true },
       { value: 'mp:6.0', label: '6.0 MP 고화질 업스케일' },
@@ -628,14 +628,14 @@ saveToFolderBtn.addEventListener('click', async () => {
     }
     saveToFolderBtn.textContent = `✅ ${processedItems.length}개 저장 완료`;
     setTimeout(() => {
-      saveToFolderBtn.textContent = '📁 폴더에 낱개 파일 저장';
+      saveToFolderBtn.textContent = '폴더 저장';
       saveToFolderBtn.disabled = false;
     }, 2500);
   } catch (err) {
     if (err.name !== 'AbortError') {
       alert(`폴더 저장 중 오류가 발생했습니다: ${err.message}`);
     }
-    saveToFolderBtn.textContent = '📁 폴더에 낱개 파일 저장';
+    saveToFolderBtn.textContent = '폴더 저장';
     saveToFolderBtn.disabled = false;
   }
 });
@@ -769,10 +769,59 @@ function crc32(bytes) {
  const words=s=>(Array.isArray(s)?s.join(','):String(s||'')).split(/[,，\n]/).map(s=>s.trim()).filter(Boolean);
  const uniq=a=>[...new Map(a.map(s=>[s.toLowerCase(),s])).values()];
  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
- const panel=E('section');panel.className='card';panel.style.marginBottom='16px';
- panel.innerHTML='<h2>4. 스톡 메타데이터 라이브러리</h2><p>파일명별 제목과 키워드를 저장하고, 플랫폼에서 받은 CSV에 나중에 자동 매칭합니다. 브라우저에 저장되며 JSON 백업으로 다른 기기에서 복원할 수 있습니다.</p><div class="control-group"><label for="smPlatform">편집 언어 및 플랫폼</label><select id="smPlatform"><option value="miri">미리캔버스 · 한국어</option><option value="adobe">Adobe Stock · 영어</option></select></div><div class="control-group"><label for="smCommon">공통 키워드 (쉼표 구분)</label><input id="smCommon" placeholder="크리스마스, 겨울, 수채화"></div><div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn secondary" id="smApply">현재 이미지에 공통 키워드 저장</button><button class="btn secondary" id="smSheet">AI 분석 이미지 모음</button><button class="btn secondary" id="smPrompt">AI 분석 지침 복사</button><label class="btn secondary" style="cursor:pointer">AI JSON / 백업 가져오기<input hidden type="file" id="smImport" accept=".json"></label><button class="btn secondary" id="smBackup">전체 JSON 백업</button><label class="btn secondary" style="cursor:pointer">플랫폼 CSV 업데이트<input hidden type="file" id="smCsv" accept=".csv"></label><button class="btn secondary" id="smExport">현재 이미지 CSV</button><button class="btn secondary" id="smZip">이미지 + JSON ZIP</button></div><p id="smStatus" role="status" style="margin-top:10px"></p>';
+ const panel=E('section');panel.className='card stock-panel';
+ panel.innerHTML=`
+  <div class="stock-heading">
+    <h2>4. 제목 · 키워드 관리</h2>
+    <p id="smStatus" role="status"></p>
+  </div>
+  <div class="stock-fields">
+    <div class="stock-field">
+      <label for="smPlatform">플랫폼 · 언어</label>
+      <select id="smPlatform"><option value="miri">미리캔버스 · 한국어</option><option value="adobe">Adobe Stock · 영어</option></select>
+    </div>
+    <div class="stock-field stock-keywords">
+      <label for="smCommon">공통 키워드 (쉼표 구분)</label>
+      <div class="stock-inline">
+        <input type="text" id="smCommon" placeholder="예: 새해, 양띠, 수채화">
+        <button type="button" class="btn secondary compact" id="smApply" title="현재 분리된 전체 이미지에 공통 키워드 추가 및 저장">전체 적용</button>
+      </div>
+    </div>
+  </div>
+  <div class="stock-tools">
+    <section class="stock-tool-group" aria-label="AI 제목 키워드 만들기">
+      <h3>AI 제목·키워드 만들기</h3>
+      <p>이미지와 지침을 AI에 전달한 뒤 결과를 불러오기.</p>
+      <div class="stock-actions">
+        <button type="button" class="btn secondary compact" id="smSheet" title="AI에 첨부할 파일명 포함 이미지 모음 ZIP 다운로드">① 이미지 모음</button>
+        <button type="button" class="btn secondary compact" id="smPrompt" title="AI에게 전달할 제목·키워드 작성 지침 복사">② 지침 복사</button>
+        <button type="button" class="btn secondary compact" id="smImportBtn" title="AI가 만든 JSON 또는 백업 JSON 불러오기">③ 결과 불러오기</button>
+        <input hidden type="file" id="smImport" accept=".json">
+      </div>
+    </section>
+    <section class="stock-tool-group" aria-label="제출용 CSV">
+      <h3>제출용 CSV</h3>
+      <p>플랫폼에서 받은 CSV의 ID 유지 또는 새 CSV 작성.</p>
+      <div class="stock-actions">
+        <button type="button" class="btn primary compact" id="smCsvBtn" title="플랫폼에서 다운로드한 CSV에 저장된 제목·키워드 매칭">받은 CSV 채우기</button>
+        <input hidden type="file" id="smCsv" accept=".csv">
+        <button type="button" class="btn secondary compact" id="smExport" title="현재 분리된 이미지의 새 메타데이터 CSV 다운로드">새 CSV 만들기</button>
+      </div>
+    </section>
+    <section class="stock-tool-group" aria-label="백업과 복원">
+      <h3>백업 · 보관</h3>
+      <p>다른 기기에서도 복원 가능. JSON은 결과 불러오기로 복원.</p>
+      <div class="stock-actions">
+        <button type="button" class="btn secondary compact" id="smBackup" title="브라우저에 저장된 모든 제목·키워드 JSON 다운로드">전체 메타데이터</button>
+        <button type="button" class="btn secondary compact" id="smZip" title="현재 이미지와 메타데이터를 함께 ZIP으로 다운로드">이미지 + JSON ZIP</button>
+      </div>
+    </section>
+  </div>`;
+
  resultsGrid.before(panel);
  const msg=s=>$('smStatus').textContent=s;
+ $('smImportBtn').onclick=()=>$('smImport').click();
+ $('smCsvBtn').onclick=()=>$('smCsv').click();
  const mode=()=>$('smPlatform').value;
  const cap=m=>m==='miri'?25:49;
  const get=(name,m=mode())=>library[name]?.[m]||{title:'',keywords:[]};

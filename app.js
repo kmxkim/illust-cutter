@@ -6,6 +6,7 @@ const colsInput = document.getElementById('colsInput');
 const rowsInput = document.getElementById('rowsInput');
 const removeBgCheck = document.getElementById('removeBgCheck');
 const holeModeSelect = document.getElementById('holeModeSelect');
+const removeCutlineCheck = document.getElementById('removeCutlineCheck');
 const toleranceRange = document.getElementById('toleranceRange');
 const toleranceVal = document.getElementById('toleranceVal');
 const featherRange = document.getElementById('featherRange');
@@ -245,6 +246,7 @@ async function processAll() {
   const rows = Math.max(1, Math.min(10, parseInt(rowsInput.value, 10) || 3));
   const removeBg = removeBgCheck.checked;
   const holeMode = holeModeSelect.value;
+  const removeCutline = removeCutlineCheck.checked;
   const tolerance = parseInt(toleranceRange.value, 10);
   const feather = parseInt(featherRange.value, 10);
   const targetSize = targetSizeSelect.value;
@@ -284,7 +286,7 @@ async function processAll() {
           sy,
           sw,
           sh,
-          { removeBg, holeMode, tolerance, feather, targetSize, padding, outputFormat, svgColors, dpi, platform },
+          { removeBg, holeMode, removeCutline, tolerance, feather, targetSize, padding, outputFormat, svgColors, dpi, platform },
           `${filePrefix}_${String(index).padStart(2, '0')}.${outputFormat}`
         );
 
@@ -460,6 +462,7 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
   const quality = {
     ambiguous: maskReport?.ambiguousCount || 0,
     holesRemoved: maskReport?.holesRemoved || 0,
+    cutlines: maskReport?.cutlines || 0,
     touchesEdge: maskReport?.touchesEdge || false,
     transparent: maskReport ? maskReport.alphaCount > 0 : data.some((v,i)=>i%4===3&&v<255),
     minSide: opts.platform === 'miri' && /^\d+$/.test(opts.targetSize) ? Math.max(700, Number(opts.targetSize)) : 700,
@@ -588,6 +591,7 @@ function renderResults() {
     card.querySelector('.item-filename').textContent = item.name;
     card.querySelector('img').alt = item.name;
     const notes = [];
+    if (item.quality?.cutlines) notes.push('칼선 제거 완료');
     if (item.quality?.touchesEdge) notes.push('⚠ 원본 분할 경계 확인');
     if (item.quality?.ambiguous) notes.push('⚠ 보존된 흰 영역 ' + item.quality.ambiguous + '개 확인');
     if (item.quality?.holesRemoved) notes.push('내부 빈 공간 ' + item.quality.holesRemoved + '개 제거');
@@ -697,7 +701,7 @@ function openRefiner(item) {
   const {img,sx,sy,sw,sh,opts}=item.source;
   const dialog=document.createElement('dialog');
   dialog.className='refine-dialog';
-  dialog.innerHTML='<h2>원본 비교 · 정밀 보정</h2><p class="hint">왼쪽 원본에서 흰색/배경색 영역을 클릭하면 해당 연결 영역을 제거 또는 복원합니다. 오른쪽 어두운 미리보기로 결과를 확인하세요.</p><div class="refine-grid"><figure><figcaption>원본 (영역 선택)</figcaption><canvas class="refine-original"></canvas></figure><figure><figcaption>보정 결과</figcaption><canvas class="refine-result"></canvas></figure></div><p class="refine-status" role="status"></p><div class="refine-actions"><button class="btn-sm refine-reset">자동 상태 복원</button><button class="btn-sm refine-undo">실행 취소</button><button class="btn-sm refine-cancel">닫기</button><button class="btn-sm refine-apply">보정 적용</button></div>';
+  dialog.innerHTML='<h2>원본 비교 · 정밀 보정</h2><p class="hint">왼쪽 원본에서 흰색/배경색 영역을 클릭하면 해당 연결 영역을 제거 또는 복원합니다. 오른쪽 어두운 미리보기로 결과를 확인하세요.</p><div class="refine-grid"><figure><figcaption>원본 (영역 선택)</figcaption><canvas class="refine-original"></canvas></figure><figure><figcaption>보정 결과</figcaption><canvas class="refine-result"></canvas></figure></div><label class="checkbox-row"><input type="checkbox" class="refine-cutline" /> 이 요소의 스티커 칼선 제거</label><p class="refine-status" role="status"></p><div class="refine-actions"><button class="btn-sm refine-reset">자동 상태 복원</button><button class="btn-sm refine-undo">실행 취소</button><button class="btn-sm refine-cancel">닫기</button><button class="btn-sm refine-apply">보정 적용</button></div>';
   document.body.append(dialog);
   const original=dialog.querySelector('.refine-original'), preview=dialog.querySelector('.refine-result');
   for(const c of [original,preview]){c.width=sw;c.height=sh;}
@@ -705,11 +709,13 @@ function openRefiner(item) {
   ctx.drawImage(img,sx,sy,sw,sh,0,0,sw,sh);
   const raw=ctx.getImageData(0,0,sw,sh);
   let overrides={...(opts.overrides||{})}, history=[], result;
+  let removeCutline=opts.removeCutline!==false;
+  const contourToggle=dialog.querySelector(".refine-cutline");contourToggle.checked=removeCutline;
   const status=dialog.querySelector('.refine-status');
   const update=()=>{
-    result=IllustMask.apply(raw.data,sw,sh,{...opts,overrides});
+    result=IllustMask.apply(raw.data,sw,sh,{...opts,overrides,removeCutline});
     preview.getContext('2d').putImageData(new ImageData(result.data,sw,sh),0,0);
-    status.textContent='자동 제거된 내부 공간 '+result.holesRemoved+'개 · 보호된 불확실 영역 '+result.ambiguousCount+'개 · 수동 지정 '+Object.keys(overrides).length+'개';
+    status.textContent=(result.cutlines?'칼선 제거 완료 · ':'')+'자동 제거된 내부 공간 '+result.holesRemoved+'개 · 보호된 불확실 영역 '+result.ambiguousCount+'개 · 수동 지정 '+Object.keys(overrides).length+'개';
   };
   original.onclick=e=>{
     const rect=original.getBoundingClientRect();
@@ -722,6 +728,7 @@ function openRefiner(item) {
     overrides[id]=region.decision==='remove'?'keep':'remove';
     update();
   };
+  contourToggle.onchange=()=>{removeCutline=contourToggle.checked;overrides={};history=[];update();};
   dialog.querySelector('.refine-reset').onclick=()=>{history.push({...overrides});overrides={};update();};
   dialog.querySelector('.refine-undo').onclick=()=>{if(history.length){overrides=history.pop();update();}};
   dialog.querySelector('.refine-cancel').onclick=()=>dialog.close();
@@ -729,7 +736,7 @@ function openRefiner(item) {
   dialog.querySelector('.refine-apply').onclick=async()=>{
     const btn=dialog.querySelector('.refine-apply');btn.disabled=true;
     try {
-      const next=await processCell(img,sx,sy,sw,sh,{...opts,overrides},item.name);
+      const next=await processCell(img,sx,sy,sw,sh,{...opts,overrides,removeCutline},item.name);
       if(!next)throw Error('이미지가 모두 제거되었습니다. 이전 상태를 유지합니다.');
       const i=processedItems.indexOf(item);
       if(i>=0){URL.revokeObjectURL(item.url);processedItems[i]=next;renderResults();}

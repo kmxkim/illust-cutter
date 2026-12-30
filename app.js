@@ -5,6 +5,7 @@ const sourceInfo = document.getElementById('sourceInfo');
 const colsInput = document.getElementById('colsInput');
 const rowsInput = document.getElementById('rowsInput');
 const removeBgCheck = document.getElementById('removeBgCheck');
+const holeModeSelect = document.getElementById('holeModeSelect');
 const toleranceRange = document.getElementById('toleranceRange');
 const toleranceVal = document.getElementById('toleranceVal');
 const featherRange = document.getElementById('featherRange');
@@ -30,21 +31,21 @@ const targetSizeLabel = document.getElementById('targetSizeLabel');
 
 let sourceImages = []; // { img, baseName }
 let processedItems = []; // { name, format, blob, url, width, height, sizeBytes, dpi, platform }
-let currentBgClass = 'bg-checker';
+let currentBgClass = 'bg-dark';
 let currentPlatform = 'miri';
 
 const PLATFORM_CONFIG = {
   miri: {
     title: '3. 미리캔버스 규격 출력',
-    pngLabel: 'PNG (120dpi · 수채화/일러스트)',
-    sizeLabel: '출력 가로 크기 (크롭 후 최소 기준)',
-    dpi: 120,
-    pills: ['투명 PNG · 120dpi', '가로 1,500px+', 'RGB · 50MB 이하'],
+    pngLabel: 'PNG (300dpi · 수채화/일러스트)',
+    sizeLabel: '출력 짧은 변 (크롭 후 최소 기준)',
+    dpi: 300,
+    pills: ['투명 PNG · 300dpi', '짧은 변 1,500px+', 'RGB · 50MB 이하'],
     sizes: [
-      { value: '700', label: '가로 700 px (아이콘·캐릭터 최소)' },
-      { value: '1500', label: '가로 1,500 px (일러스트 권장)', selected: true },
-      { value: '2000', label: '가로 2,000 px (고해상도)' },
-      { value: '3000', label: '가로 3,000 px (초고해상도)' },
+      { value: '700', label: '짧은 변 700 px (아이콘·캐릭터 최소)' },
+      { value: '1500', label: '짧은 변 1,500 px (일러스트 권장)', selected: true },
+      { value: '2000', label: '짧은 변 2,000 px (고해상도)' },
+      { value: '3000', label: '짧은 변 3,000 px (초고해상도)' },
       { value: 'original', label: '원본 크기 유지' },
     ],
   },
@@ -234,6 +235,7 @@ processBtn.addEventListener('click', processAll);
 
 async function processAll() {
   if (sourceImages.length === 0) return;
+  if (processBtn.disabled) return;
 
   // Revoke old URLs
   processedItems.forEach((item) => URL.revokeObjectURL(item.url));
@@ -242,26 +244,30 @@ async function processAll() {
   const cols = Math.max(1, Math.min(10, parseInt(colsInput.value, 10) || 3));
   const rows = Math.max(1, Math.min(10, parseInt(rowsInput.value, 10) || 3));
   const removeBg = removeBgCheck.checked;
+  const holeMode = holeModeSelect.value;
   const tolerance = parseInt(toleranceRange.value, 10);
   const feather = parseInt(featherRange.value, 10);
   const targetSize = targetSizeSelect.value;
   const outputFormat = outputFormatSelect.value;
   const svgColors = parseInt(svgColorsRange.value, 10);
   const padding = parseInt(paddingRange.value, 10);
-  const dpi = PLATFORM_CONFIG[currentPlatform].dpi;
+  const platform = currentPlatform;
+  const dpi = PLATFORM_CONFIG[platform].dpi;
   const customPrefix = (prefixInput.value || '').trim();
-  const isBatch = sourceImages.length > 1;
+  const sources = sourceImages.slice();
+  const isBatch = sources.length > 1;
 
   processBtn.disabled = true;
   saveToFolderBtn.disabled = true;
   downloadAllBtn.disabled = true;
 
-  for (let fIdx = 0; fIdx < sourceImages.length; fIdx++) {
-    const { img, baseName } = sourceImages[fIdx];
+  try {
+  for (let fIdx = 0; fIdx < sources.length; fIdx++) {
+    const { img, baseName } = sources[fIdx];
     const filePrefix = isBatch ? baseName : (customPrefix || 'element');
     const { yCuts, xCutsPerRow } = findSmartGridCuts(img, cols, rows, tolerance);
 
-    statusText.textContent = `[${fIdx + 1}/${sourceImages.length}] ${baseName} 분리 및 ${outputFormat.toUpperCase()} (${dpi}dpi) 변환 중...`;
+    statusText.textContent = `[${fIdx + 1}/${sources.length}] ${baseName} 분리 및 ${outputFormat.toUpperCase()} (${dpi}dpi) 변환 중...`;
 
     let index = 1;
     for (let r = 0; r < rows; r++) {
@@ -278,7 +284,7 @@ async function processAll() {
           sy,
           sw,
           sh,
-          { removeBg, tolerance, feather, targetSize, padding, outputFormat, svgColors, dpi, platform: currentPlatform },
+          { removeBg, holeMode, tolerance, feather, targetSize, padding, outputFormat, svgColors, dpi, platform },
           `${filePrefix}_${String(index).padStart(2, '0')}.${outputFormat}`
         );
 
@@ -290,12 +296,21 @@ async function processAll() {
     }
   }
 
+  } catch (err) {
+    console.error(err);
+    statusText.textContent = '처리 중 오류: ' + err.message;
+    renderResults();
+    processBtn.disabled = false;
+    saveToFolderBtn.disabled = downloadAllBtn.disabled = processedItems.length === 0;
+    return;
+  }
   renderResults();
   processBtn.disabled = false;
   saveToFolderBtn.disabled = processedItems.length === 0;
   downloadAllBtn.disabled = processedItems.length === 0;
   downloadAllBtn.textContent = `전체 ZIP 다운로드 (${processedItems.length}개)`;
-  statusText.textContent = `총 ${processedItems.length}개의 단일 ${outputFormat.toUpperCase()} 요소가 준비되었습니다.`;
+  const review = processedItems.filter(item => item.quality?.ambiguous || item.quality?.touchesEdge).length;
+  statusText.textContent = `총 ${processedItems.length}개의 단일 ${outputFormat.toUpperCase()} 요소가 준비되었습니다.` + (review ? ` 정밀 검수 권장 ${review}개.` : '');
 }
 
 function findSmartGridCuts(img, cols, rows, tolerance) {
@@ -373,26 +388,7 @@ function findSmartGridCuts(img, cols, rows, tolerance) {
 }
 
 function sampleBackgroundColor(data, width, height) {
-  // Sample 4 corners of the cell
-  const points = [
-    [1, 1],
-    [width - 2, 1],
-    [1, height - 2],
-    [width - 2, height - 2],
-  ];
-  let rSum = 0, gSum = 0, bSum = 0, count = 0;
-  for (const [x, y] of points) {
-    if (x < 0 || y < 0 || x >= width || y >= height) continue;
-    const idx = (y * width + x) * 4;
-    if (data[idx + 3] > 200) {
-      rSum += data[idx];
-      gSum += data[idx + 1];
-      bSum += data[idx + 2];
-      count++;
-    }
-  }
-  if (count === 0) return [255, 255, 255];
-  return [Math.round(rSum / count), Math.round(gSum / count), Math.round(bSum / count)];
+  return IllustMask.sampleBackground(data, width, height);
 }
 
 async function processCell(img, sx, sy, sw, sh, opts, fileName) {
@@ -405,102 +401,10 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
   const imgData = ctx.getImageData(0, 0, sw, sh);
   const data = imgData.data;
 
+  let maskReport = null;
   if (opts.removeBg) {
-    const [bgR, bgG, bgB] = sampleBackgroundColor(data, sw, sh);
-    const tol = opts.tolerance;
-    const feather = opts.feather;
-    const maxDist = tol + feather;
-
-    const total = sw * sh;
-    const visited = new Uint8Array(total);
-    const isBg = new Uint8Array(total);
-    const queue = new Int32Array(total);
-    let head = 0;
-    let tail = 0;
-
-    const colorDist = (idx) => {
-      const p = idx * 4;
-      const dr = data[p] - bgR;
-      const dg = data[p + 1] - bgG;
-      const db = data[p + 2] - bgB;
-      return Math.sqrt(dr * dr + dg * dg + db * db);
-    };
-
-    // Seed flood-fill from all 4 outer edges of the cell
-    for (let x = 0; x < sw; x++) {
-      const top = x;
-      const bottom = (sh - 1) * sw + x;
-      if (!visited[top] && colorDist(top) <= tol) {
-        visited[top] = 1;
-        isBg[top] = 1;
-        queue[tail++] = top;
-      }
-      if (!visited[bottom] && colorDist(bottom) <= tol) {
-        visited[bottom] = 1;
-        isBg[bottom] = 1;
-        queue[tail++] = bottom;
-      }
-    }
-    for (let y = 1; y < sh - 1; y++) {
-      const left = y * sw;
-      const right = y * sw + (sw - 1);
-      if (!visited[left] && colorDist(left) <= tol) {
-        visited[left] = 1;
-        isBg[left] = 1;
-        queue[tail++] = left;
-      }
-      if (!visited[right] && colorDist(right) <= tol) {
-        visited[right] = 1;
-        isBg[right] = 1;
-        queue[tail++] = right;
-      }
-    }
-
-    // BFS: only remove background connected to the outer boundary
-    while (head < tail) {
-      const idx = queue[head++];
-      const x = idx % sw;
-      const y = (idx - x) / sw;
-
-      const neighbors = [];
-      if (x > 0) neighbors.push(idx - 1);
-      if (x < sw - 1) neighbors.push(idx + 1);
-      if (y > 0) neighbors.push(idx - sw);
-      if (y < sh - 1) neighbors.push(idx + sw);
-
-      for (let n = 0; n < neighbors.length; n++) {
-        const nIdx = neighbors[n];
-        if (visited[nIdx]) continue;
-        visited[nIdx] = 1;
-        if (colorDist(nIdx) <= tol) {
-          isBg[nIdx] = 1;
-          queue[tail++] = nIdx;
-        }
-      }
-    }
-
-    // Apply transparency to outer background + soft feathering only on boundary pixels
-    for (let idx = 0; idx < total; idx++) {
-      const p = idx * 4;
-      if (isBg[idx]) {
-        data[p + 3] = 0;
-      } else if (feather > 0) {
-        const x = idx % sw;
-        const y = (idx - x) / sw;
-        const touchesBg =
-          (x > 0 && isBg[idx - 1]) ||
-          (x < sw - 1 && isBg[idx + 1]) ||
-          (y > 0 && isBg[idx - sw]) ||
-          (y < sh - 1 && isBg[idx + sw]);
-        if (touchesBg) {
-          const dist = colorDist(idx);
-          if (dist < maxDist) {
-            const alphaRatio = Math.max(0, (dist - tol) / feather);
-            data[p + 3] = Math.round(data[p + 3] * alphaRatio);
-          }
-        }
-      }
-    }
+    maskReport = IllustMask.apply(data, sw, sh, opts);
+    data.set(maskReport.data);
     ctx.putImageData(imgData, 0, 0);
   }
 
@@ -540,12 +444,27 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
     outContentW = Math.round(cropW * scale);
     outContentH = Math.round(cropH * scale);
   } else if (opts.targetSize !== 'original') {
-    const targetWidth = parseInt(opts.targetSize, 10);
-    const scale = targetWidth / cropW;
+    const targetShort = parseInt(opts.targetSize, 10);
+    const scale = Math.max(1, targetShort / Math.min(cropW, cropH));
     outContentW = Math.round(cropW * scale);
     outContentH = Math.round(cropH * scale);
   }
 
+  const maxSide = opts.outputFormat === 'svg' ? 6000 : opts.platform === 'miri' ? 9800 : 10000;
+  const maxContent = Math.max(1, maxSide - opts.padding * 2);
+  if (Math.max(outContentW, outContentH) > maxContent) {
+    const shrink = maxContent / Math.max(outContentW, outContentH);
+    outContentW = Math.max(1, Math.floor(outContentW * shrink));
+    outContentH = Math.max(1, Math.floor(outContentH * shrink));
+  }
+  const quality = {
+    ambiguous: maskReport?.ambiguousCount || 0,
+    holesRemoved: maskReport?.holesRemoved || 0,
+    touchesEdge: maskReport?.touchesEdge || false,
+    transparent: maskReport ? maskReport.alphaCount > 0 : data.some((v,i)=>i%4===3&&v<255),
+    minSide: opts.platform === 'miri' && /^\d+$/.test(opts.targetSize) ? Math.max(700, Number(opts.targetSize)) : 700,
+  };
+  const source = { img, sx, sy, sw, sh, opts: {...opts} };
   const finalW = outContentW + opts.padding * 2;
   const finalH = outContentH + opts.padding * 2;
 
@@ -591,11 +510,12 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
       width: finalW,
       height: finalH,
       sizeBytes: blob.size,
+      source, quality,
     };
   }
 
   const rawBlob = await new Promise((resolve) => outCanvas.toBlob(resolve, 'image/png'));
-  const dpi = opts.dpi || 120;
+  const dpi = opts.dpi || 300;
   const blob = await injectPngDpi(rawBlob, dpi);
   const url = URL.createObjectURL(blob);
 
@@ -607,7 +527,8 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
     width: finalW,
     height: finalH,
     sizeBytes: blob.size,
-    dpi,
+    dpi: await readPngDpi(blob),
+    source, quality,
     platform: opts.platform || 'miri',
   };
 }
@@ -625,6 +546,7 @@ function renderResults() {
 
   processedItems.forEach((item) => {
     const longSide = Math.max(item.width, item.height);
+    const shortSide = Math.min(item.width, item.height);
     const mp = (item.width * item.height) / 1000000;
     const isSvg = item.format === 'svg';
     const isAdobe = (item.platform || currentPlatform) === 'adobe';
@@ -632,35 +554,45 @@ function renderResults() {
       ? item.sizeBytes <= 150 * 1024 && longSide <= 6000
       : isAdobe
         ? mp >= 4.0 && mp <= 100.0 && item.sizeBytes <= 45 * 1024 * 1024
-        : longSide >= 700 && longSide <= 9800 && item.sizeBytes <= 50 * 1024 * 1024;
+        : shortSide >= (item.quality?.minSide || 700) && longSide <= 9800 && item.sizeBytes <= 50 * 1024 * 1024 && item.dpi >= 120 && item.quality?.transparent;
     const badgeText = isSpecOk
       ? (isAdobe && !isSvg ? `${mp.toFixed(1)} MP · 규격 충족` : '규격 충족')
       : isSvg
         ? '150KB 초과'
         : isAdobe
           ? `4MP 미만 (${mp.toFixed(1)} MP)`
-          : '700px 미만';
+          : shortSide < (item.quality?.minSide || 700) ? '짧은 변 부족' : item.dpi < 120 ? 'DPI 부족' : !item.quality?.transparent ? '투명도 확인' : '규격 확인';
     const sizeKB = (item.sizeBytes / 1024).toFixed(1);
-    const dpiLabel = item.dpi || 120;
+    const dpiLabel = item.dpi || 0;
 
     const card = document.createElement('div');
     card.className = 'item-card';
     card.innerHTML = `
       <div class="item-preview ${currentBgClass}">
-        <img src="${item.url}" alt="${item.name}" />
+        <img src="${item.url}" alt="" />
       </div>
       <div class="item-meta">
         <div class="item-title-row">
-          <span>${item.name}</span>
+          <span class="item-filename"></span>
           <span class="spec-badge ${isSpecOk ? 'pass' : 'warn'}">${badgeText}</span>
         </div>
         <div class="item-dims">${item.width} × ${item.height} px · ${sizeKB} KB · ${isSvg ? '벡터 SVG' : `${dpiLabel}dpi 투명 PNG`}</div>
+        <div class="review-flags"></div>
         <div class="item-actions">
+          ${item.source?.opts.removeBg ? '<button class="btn-sm refine-one">정밀 보정</button>' : ''}
           <button class="btn-sm download-one">${isSvg ? 'SVG' : 'PNG'} 다운로드</button>
         </div>
       </div>
     `;
 
+    card.querySelector('.item-filename').textContent = item.name;
+    card.querySelector('img').alt = item.name;
+    const notes = [];
+    if (item.quality?.touchesEdge) notes.push('⚠ 원본 분할 경계 확인');
+    if (item.quality?.ambiguous) notes.push('⚠ 보존된 흰 영역 ' + item.quality.ambiguous + '개 확인');
+    if (item.quality?.holesRemoved) notes.push('내부 빈 공간 ' + item.quality.holesRemoved + '개 제거');
+    card.querySelector('.review-flags').textContent = notes.join(' · ');
+    card.querySelector('.refine-one')?.addEventListener('click', () => openRefiner(item));
     card.querySelector('.download-one').addEventListener('click', () => {
       const a = document.createElement('a');
       a.href = item.url;
@@ -726,30 +658,85 @@ downloadAllBtn.addEventListener('click', async () => {
   downloadAllBtn.textContent = `전체 ZIP 다운로드 (${processedItems.length}개)`;
 });
 
-// Inject PNG pHYs chunk for 120 DPI metadata
+// Set exactly one pHYs chunk without re-encoding image data.
 async function injectPngDpi(blob, dpi) {
-  const buf = new Uint8Array(await blob.arrayBuffer());
-  // PNG signature (8 bytes) + IHDR chunk (25 bytes) = 33 bytes
-  const insertPos = 33;
-  const ppm = Math.round(dpi / 0.0254); // pixels per meter (120 DPI -> 4724)
-
+  const data = new Uint8Array(await blob.arrayBuffer());
+  const view = new DataView(data.buffer);
+  const ppm = Math.round(dpi / .0254);
   const chunk = new Uint8Array(21);
-  const view = new DataView(chunk.buffer);
-  view.setUint32(0, 9); // data length
-  chunk[4] = 0x70; // 'p'
-  chunk[5] = 0x48; // 'H'
-  chunk[6] = 0x59; // 'Y'
-  chunk[7] = 0x73; // 's'
-  view.setUint32(8, ppm);
-  view.setUint32(12, ppm);
-  chunk[16] = 1; // unit: meter
-  view.setUint32(17, crc32(chunk.subarray(4, 17)));
+  const cv = new DataView(chunk.buffer);
+  cv.setUint32(0,9);
+  chunk.set([112,72,89,115],4);
+  cv.setUint32(8,ppm); cv.setUint32(12,ppm); chunk[16]=1;
+  cv.setUint32(17,crc32(chunk.subarray(4,17)));
+  const parts=[data.subarray(0,8)];
+  for(let pos=8;pos+12<=data.length;){
+    const size=view.getUint32(pos), end=pos+size+12;
+    if(end>data.length)throw Error('잘못된 PNG 파일');
+    const type=String.fromCharCode(...data.subarray(pos+4,pos+8));
+    if(type!=='pHYs')parts.push(data.subarray(pos,end));
+    if(type==='IHDR')parts.push(chunk);
+    pos=end;
+  }
+  return new Blob(parts,{type:'image/png'});
+}
+async function readPngDpi(blob){
+  const data=new Uint8Array(await blob.arrayBuffer()), view=new DataView(data.buffer);
+  for(let p=8;p+12<=data.length;){
+    const len=view.getUint32(p); if(p+len+12>data.length)break;
+    if(String.fromCharCode(...data.subarray(p+4,p+8))==='pHYs'&&len===9&&data[p+16]===1)
+      return Math.round(Math.min(view.getUint32(p+8),view.getUint32(p+12))*.0254);
+    p+=len+12;
+  }
+  return 0;
+}
 
-  const out = new Uint8Array(buf.length + chunk.length);
-  out.set(buf.subarray(0, insertPos), 0);
-  out.set(chunk, insertPos);
-  out.set(buf.subarray(insertPos), insertPos + chunk.length);
-  return new Blob([out], { type: 'image/png' });
+// Per-cell non-destructive review: click the source background region to toggle
+// removal/protection. A fresh PNG and DPI metadata are produced only on Apply.
+function openRefiner(item) {
+  const {img,sx,sy,sw,sh,opts}=item.source;
+  const dialog=document.createElement('dialog');
+  dialog.className='refine-dialog';
+  dialog.innerHTML='<h2>원본 비교 · 정밀 보정</h2><p class="hint">왼쪽 원본에서 흰색/배경색 영역을 클릭하면 해당 연결 영역을 제거 또는 복원합니다. 오른쪽 어두운 미리보기로 결과를 확인하세요.</p><div class="refine-grid"><figure><figcaption>원본 (영역 선택)</figcaption><canvas class="refine-original"></canvas></figure><figure><figcaption>보정 결과</figcaption><canvas class="refine-result"></canvas></figure></div><p class="refine-status" role="status"></p><div class="refine-actions"><button class="btn-sm refine-reset">자동 상태 복원</button><button class="btn-sm refine-undo">실행 취소</button><button class="btn-sm refine-cancel">닫기</button><button class="btn-sm refine-apply">보정 적용</button></div>';
+  document.body.append(dialog);
+  const original=dialog.querySelector('.refine-original'), preview=dialog.querySelector('.refine-result');
+  for(const c of [original,preview]){c.width=sw;c.height=sh;}
+  const ctx=original.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(img,sx,sy,sw,sh,0,0,sw,sh);
+  const raw=ctx.getImageData(0,0,sw,sh);
+  let overrides={...(opts.overrides||{})}, history=[], result;
+  const status=dialog.querySelector('.refine-status');
+  const update=()=>{
+    result=IllustMask.apply(raw.data,sw,sh,{...opts,overrides});
+    preview.getContext('2d').putImageData(new ImageData(result.data,sw,sh),0,0);
+    status.textContent='자동 제거된 내부 공간 '+result.holesRemoved+'개 · 보호된 불확실 영역 '+result.ambiguousCount+'개 · 수동 지정 '+Object.keys(overrides).length+'개';
+  };
+  original.onclick=e=>{
+    const rect=original.getBoundingClientRect();
+    const x=Math.min(sw-1,Math.max(0,Math.floor((e.clientX-rect.left)*sw/rect.width)));
+    const y=Math.min(sh-1,Math.max(0,Math.floor((e.clientY-rect.top)*sh/rect.height)));
+    const id=result.labels[y*sw+x],region=result.regions[id];
+    if(!region){status.textContent='배경색 후보가 아닙니다. 그림 색상은 보호됩니다.';return;}
+    if(region.outside&&region.area>sw*sh*.2){status.textContent='큰 외곽 배경입니다. 내부 빈 공간만 클릭해 보정하세요.';return;}
+    history.push({...overrides});
+    overrides[id]=region.decision==='remove'?'keep':'remove';
+    update();
+  };
+  dialog.querySelector('.refine-reset').onclick=()=>{history.push({...overrides});overrides={};update();};
+  dialog.querySelector('.refine-undo').onclick=()=>{if(history.length){overrides=history.pop();update();}};
+  dialog.querySelector('.refine-cancel').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.querySelector('.refine-apply').onclick=async()=>{
+    const btn=dialog.querySelector('.refine-apply');btn.disabled=true;
+    try {
+      const next=await processCell(img,sx,sy,sw,sh,{...opts,overrides},item.name);
+      if(!next)throw Error('이미지가 모두 제거되었습니다. 이전 상태를 유지합니다.');
+      const i=processedItems.indexOf(item);
+      if(i>=0){URL.revokeObjectURL(item.url);processedItems[i]=next;renderResults();}
+      dialog.close();
+    }catch(err){status.textContent=err.message;btn.disabled=false;}
+  };
+  update(); dialog.showModal();
 }
 
 function crc32(bytes) {

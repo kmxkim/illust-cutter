@@ -131,6 +131,7 @@ function applyPlatformMode(platform, reprocess = true) {
     targetSizeLabel.textContent = currentPlatform === 'adobe' ? '출력 해상도 (짧은 변 1,600px · 5MP 이상)' : '출력 짧은 변';
     if (currentPlatform === 'adobe') {
       targetSizeSelect.options[0].textContent = '5MP · 짧은 변 1,600px (필요한 경우만 확대)';
+      targetSizeSelect.value = 'long:4000';
       specPills.innerHTML = '<span class="pill ok">최소 5MP 출력</span><span class="pill ok">짧은 변 1,600px+</span><span class="pill ok">투명 PNG · sRGB</span><span class="pill ok">45MB 이하</span>';
     }
   }

@@ -1029,6 +1029,11 @@ function crc32(bytes) {
         <button type="button" class="btn secondary compact" id="smExport" title="현재 분리된 이미지의 새 메타데이터 CSV 다운로드">새 CSV 만들기</button>
       </div>
     </section>
+    <section class="stock-tool-group" aria-label="스톡 사이트 업로드">
+      <h3>스톡 사이트 업로드</h3>
+      <p>완성된 PNG와 제목·키워드를 일러업(IlluUp)으로 전달. 플랫폼의 최종 심사는 직접 검토.</p>
+      <div class="stock-actions"><button type="button" class="btn primary compact" id="smSendUpload">일러업으로 전달</button></div>
+    </section>
     <section class="stock-tool-group" aria-label="백업과 복원">
       <h3>백업 · 보관</h3>
       <p>다른 기기에서도 복원 가능. JSON은 결과 불러오기로 복원.</p>
@@ -1078,7 +1083,48 @@ function crc32(bytes) {
  $('smCsv').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;const s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()),rows=parse(s),h=rows[0]||[],m=h.includes('elementName')?'miri':'adobe',fi=h.indexOf(m==='miri'?'fileName':'Filename'),ti=h.indexOf(m==='miri'?'elementName':'Title'),ki=h.indexOf(m==='miri'?'keywords':'Keywords');if([fi,ti,ki].some(i=>i<0))throw Error('플랫폼 CSV 헤더를 확인하세요.');let count=0,miss=[];for(const r of rows.slice(1)){if(!r[fi])continue;const v=match(r[fi],m);if(!v||validate(v,m)){miss.push(r[fi]);continue;}r[ti]=v.title;r[ki]=v.keywords.join(',');count++;}if(!count)throw Error('유효한 파일명 매칭 없음');download(encode(rows),f.name.replace(/\.csv$/i,'')+'_updated_UTF8.csv','text/csv;charset=utf-8');msg(count+'개 업데이트 · 미매칭/미완성 '+miss.length+'개'+(miss.length?' ('+miss.slice(0,10).join(', ')+')':'')+' · 기존 ID 및 기타 열 유지');}catch(err){msg(err.message);}finally{e.target.value='';}};
  $('smExport').onclick=()=>{try{const m=mode(),rows=[m==='miri'?['fileName','uniqueId','elementName','keywords','tier','contentType']:['Filename','Title','Keywords','Category','Releases']];if(!processedItems.length)throw Error('먼저 이미지를 분리하세요.');for(const i of processedItems){const v=get(i.name,m),err=validate(v,m);if(err)throw Error(i.name+': '+err);if(m==='miri'&&i.format!=='png')throw Error('미리캔버스 신규 CSV는 PNG만 지원합니다.');rows.push(m==='miri'?[base(i.name),'',v.title,v.keywords.join(','),'Premium','PNG element']:[i.name,v.title,v.keywords.join(','),'','']);}download(encode(rows),m==='miri'?'MiriCanvas_metadata_UTF8.csv':'AdobeStock_metadata_UTF8.csv','text/csv;charset=utf-8');msg('CSV 저장 완료 · UTF-8 BOM 없음');}catch(e){msg(e.message);}};
  $('smZip').onclick=async()=>{try{if(!processedItems.length)throw Error('먼저 이미지를 분리하세요.');const z=new JSZip(),subset=Object.create(null);for(const i of processedItems){z.file(i.name,i.blob);if(library[i.name])subset[i.name]=library[i.name];}z.file('illust_metadata_library.json',JSON.stringify({version:1,library:subset},null,2));download(await z.generateAsync({type:'blob'}),'stock_elements.zip');msg('이미지 + 메타데이터 JSON 다운로드 완료');}catch(e){msg(e.message);}};
- for(const id of ['smSheet','smZip','smPrompt']) $(id).onclick=trackWork($(id).onclick);
+
+ // Package a single platform batch for a private, user-confirmed uploader.
+ const bridgeId='adlmcahbgfcdhpoiolghfedhkmobpfnk';
+ const bridgeSend=msg=>new Promise((resolve,reject)=>{
+  const runtime=window.chrome?.runtime;
+  if(!runtime?.sendMessage){reject(Error('일러업 크롬 확장을 설치하고 같은 프로필에서 열어 주세요.'));return;}
+  try{runtime.sendMessage(bridgeId,msg,r=>{if(runtime.lastError){reject(Error('업로더 연결 실패: 같은 Chrome 프로필의 확장 설치 상태를 확인하세요.'));return;}if(!r?.ok)reject(Error(r?.error||'업로더 응답 없음'));else resolve(r);});}catch(e){reject(e);}
+ });
+ const bytesHex=a=>Array.from(new Uint8Array(a)).map(x=>x.toString(16).padStart(2,'0')).join('');
+ const base64Chunk=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
+ function uploadName(original,sha256,platform){
+   let stem=base(original).normalize('NFKC').replace(/[^\p{L}\p{N} _.-]+/gu,' ').replace(/\.{2,}/g,' ').trim().replace(/^\.+/,'').trim();
+   if(platform==='adobe')stem=stem.replace(/[^A-Za-z0-9 _.-]/g,' ').trim();
+   stem=stem||'element';const suffix='-'+sha256.slice(0,8)+'.png';
+   return Array.from(stem).slice(0,(platform==='adobe'?30:160)-suffix.length).join('').trimEnd()+suffix;
+ }
+ $('smSendUpload').onclick=async()=>{
+  if(processing||pendingWork>1)return msg('진행 중인 작업을 먼저 마쳐 주세요.');
+  $('smSendUpload').disabled=true;
+  try{
+   const m=mode(),items=processedItems.slice();if(!items.length)throw Error('먼저 요소 분리 및 규격 변환을 완료하세요.');if(items.length>100)throw Error('한 번에 100개 이하로 나누어 주세요.');
+   for(const i of items){const v=get(i.name,m),err=validate(v,m),w=i.width,h=i.height,short=Math.min(w,h),long=Math.max(w,h);
+    if(err)throw Error(i.name+': '+err);
+    if(i.platform!==m||i.format!=='png'||!i.quality?.transparent)throw Error(i.name+': 선택 플랫폼의 투명 PNG로 다시 변환하세요.');
+    if(m==='adobe'&&(w*h<5000000||w*h>100000000||short<1600||i.blob.size>45000000))throw Error(i.name+': Adobe 출력 규격 미충족');
+    if(m==='miri'&&(short<700||long>9800||i.dpi<120||i.blob.size>50*1024*1024))throw Error(i.name+': 미리캔버스 출력 규격 미충족');
+   }
+   await bridgeSend({type:'ping'});
+   const rows=[m==='miri'?['fileName','uniqueId','elementName','keywords','tier','contentType']:['Filename','Title','Keywords','Category','Releases']];
+   const files=[],seen=new Set(),hashes=new Set();
+   for(let n=0;n<items.length;n++){const i=items[n],v=get(i.name,m),sha256=bytesHex(await crypto.subtle.digest('SHA-256',await i.blob.arrayBuffer())),name=uploadName(i.name,sha256,m);if(seen.has(name.toLowerCase())||hashes.has(sha256))throw Error('중복 이미지 파일: '+i.name);seen.add(name.toLowerCase());hashes.add(sha256);
+    files.push({name,sourceName:i.name,width:i.width,height:i.height,size:i.blob.size,sha256,title:v.title,keywords:v.keywords});
+    rows.push(m==='miri'?[base(name),'',v.title,v.keywords.join(','),'Premium','PNG element']:[name,v.title,v.keywords.join(','),'','']);
+   }
+   const id=crypto.randomUUID();await bridgeSend({type:'begin',manifest:{version:1,id,platform:m,files,csv:encode(rows)}});const chunk=512*1024;
+   for(let n=0;n<items.length;n++){const i=items[n];msg('업로더 전달 중 '+(n+1)+'/'+items.length+' · '+i.name);
+    for(let offset=0;offset<i.blob.size;offset+=chunk){const data=new Uint8Array(await i.blob.slice(offset,offset+chunk).arrayBuffer());await bridgeSend({type:'part',id,index:n,offset,base64:base64Chunk(data)});}
+   }
+   await bridgeSend({type:'complete',id});msg('업로더 준비 완료 · 전용 창에서 대상 계정과 파일을 확인하세요.');
+  }catch(e){msg(e.message);}finally{$('smSendUpload').disabled=false;}
+ };
+ for(const id of ['smSheet','smZip','smPrompt','smSendUpload']) $(id).onclick=trackWork($(id).onclick);
  for(const id of ['smImport','smCsv']) $(id).onchange=trackWork($(id).onchange);
  msg('저장된 파일 '+Object.keys(library).length+'개');
 })();

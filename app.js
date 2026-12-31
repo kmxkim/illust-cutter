@@ -37,6 +37,25 @@ let currentPlatform = 'miri';
 let inputMode = 'sheet';
 let sourceMode = 'sheet';
 let processing = false;
+let pendingWork = 0;
+function trackWork(handler) {
+  return async function(...args) {
+    pendingWork++;
+    try { return await handler.apply(this, args); }
+    finally { pendingWork--; }
+  };
+}
+document.getElementById('clearWorkBtn').addEventListener('click', () => {
+  if (processing || pendingWork || document.querySelector('dialog[open]')) {
+    alert('진행 중인 작업이 끝난 뒤 캐시를 비워 주세요.');
+    return;
+  }
+  if (!confirm('현재 불러온 이미지와 변환 결과를 비우고 새 작업을 시작할까요?\n저장하지 않은 이미지 작업은 사라집니다. 저장된 파일과 제목·키워드는 유지됩니다.')) return;
+  processedItems.forEach(item => URL.revokeObjectURL(item.url));
+  // Reload releases decoded source images, canvases, blob references, and File objects.
+  // Persistent metadata and downloaded files are intentionally untouched.
+  location.reload();
+});
 const sheetEmptyMarkup = emptyState.innerHTML;
 const clarityCheck = document.getElementById('clarityCheck');
 
@@ -140,7 +159,7 @@ function setInputMode(mode) {
     ? '분리 완료 PNG 선택 (다중 선택)' : '3×3 이미지 파일 선택 (다중 선택 가능)';
   document.getElementById('previewTitle').textContent = isElement ? '규격 변환 결과 미리보기' : '분리된 단일 요소 미리보기';
   emptyState.innerHTML = isElement
-    ? '<div class="empty-icon">🖼️</div><h3>분리한 PNG를 그대로 다른 규격으로 변환</h3><ul><li>한 파일당 한 요소, 원본 비율과 투명 배경 유지</li><li>부족한 해상도만 확대, 고품질 리샘플링</li><li>Adobe 규격에 맞는 파일명 및 내보내기</li></ul>'
+    ? '<div class="empty-icon">🖼️</div><h3>분리한 PNG를 그대로 다른 규격으로 변환</h3><ul><li>한 파일당 한 요소, 완전 투명한 여백만 크롭</li><li>부족한 해상도만 확대, 고품질 리샘플링</li><li>Adobe 규격에 맞는 파일명 및 내보내기</li></ul>'
     : sheetEmptyMarkup;
   fileInput.accept = isElement ? 'image/png' : 'image/png,image/jpeg,image/webp';
   processBtn.textContent = isElement ? '낱개 PNG 규격 변환' : '요소 분리 및 규격 변환';
@@ -217,7 +236,7 @@ fileInput.addEventListener('change', (e) => {
   }
 });
 
-folderInput.addEventListener('change', async (e) => {
+folderInput.addEventListener('change', trackWork(async (e) => {
   if (processing) return;
   if (inputMode === 'element') {
     const files = Array.from(e.target.files || []).filter(f => f.webkitRelativePath.split('/').length <= 2);
@@ -244,7 +263,7 @@ folderInput.addEventListener('change', async (e) => {
   sourceInfo.textContent = `폴더 배치: ${files.length}개 이미지 로드됨`;
   processBtn.disabled = false;
   processAll();
-});
+}));
 
 function readFileAsImage(file) {
   return new Promise((resolve, reject) => {
@@ -260,7 +279,7 @@ function readFileAsImage(file) {
   });
 }
 
-async function loadImageFiles(fileList) {
+const loadImageFiles = trackWork(async function(fileList) {
   if (processing) return;
   if (inputMode === 'element') {
     const pngs = Array.from(fileList).filter(f => /\.png$/i.test(f.name))
@@ -302,7 +321,7 @@ async function loadImageFiles(fileList) {
   }
   processBtn.disabled = false;
   processAll();
-}
+});
 
 processBtn.addEventListener('click', processAll);
 
@@ -391,7 +410,7 @@ async function processAll() {
   statusText.textContent = `총 ${processedItems.length}개의 단일 ${outputFormat.toUpperCase()} 요소가 준비되었습니다.` + (review ? ` 정밀 검수 권장 ${review}개.` : '');
 }
 
-// Resize existing transparent PNGs without segmentation, trimming, masking or padding.
+// Resize existing PNGs without segmentation or masking; trim only fully transparent margins.
 function existingOutputDimensions(w,h,platform,target) {
   let scale=1;
   if(platform==='adobe'){
@@ -460,11 +479,17 @@ async function convertExistingPng(file,platform,target,clarity,name) {
   const w=img.width,h=img.height;
   const canvas=document.createElement('canvas');
   try{
-    const {width,height}=existingOutputDimensions(w,h,platform,target);
+    canvas.width=w;canvas.height=h;
+    const sourceCtx=canvas.getContext('2d',{alpha:true,colorSpace:'srgb',willReadFrequently:true});
+    sourceCtx.drawImage(img,0,0);
+    const bounds=alphaBounds(sourceCtx.getImageData(0,0,w,h).data,w,h);
+    if(!bounds)throw Error('완전 투명한 이미지');
+    const {x,y,width:cropW,height:cropH}=bounds;
+    const {width,height}=existingOutputDimensions(cropW,cropH,platform,target);
     canvas.width=width;canvas.height=height;
     const ctx=canvas.getContext('2d',{alpha:true,colorSpace:'srgb',willReadFrequently:true});
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-    ctx.drawImage(img,0,0,width,height);
+    ctx.drawImage(img,x,y,cropW,cropH,0,0,width,height);
     if(clarity)sharpenOpaqueCenter(ctx,width,height);
     const pixels=ctx.getImageData(0,0,width,height).data;
     let transparent=false,visible=false;
@@ -473,7 +498,7 @@ async function convertExistingPng(file,platform,target,clarity,name) {
     const raw=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG 저장 실패')),'image/png'));
     const blob=await markPngSrgb(await injectPngDpi(raw,PLATFORM_CONFIG[platform].dpi));
     return {name,sourceName:file.name,format:'png',blob,url:URL.createObjectURL(blob),width,height,sizeBytes:blob.size,dpi:await readPngDpi(blob),platform,
-      quality:{resizeOnly:true,originalW:w,originalH:h,upscaled:width>w||height>h,transparent,clarity,minSide:platform==='adobe'?1600:target==='original'?700:Math.max(700,Number(target))}};
+      quality:{resizeOnly:true,originalW:w,originalH:h,cropW,cropH,upscaled:width>cropW||height>cropH,transparent,clarity,minSide:platform==='adobe'?1600:target==='original'?700:Math.max(700,Number(target))}};
   }finally{img.close();canvas.width=canvas.height=0;}
 }
 async function processExistingElements(){
@@ -493,7 +518,7 @@ async function processExistingElements(){
   downloadAllBtn.textContent=`전체 ZIP 다운로드 (${processedItems.length}개)`;
   const up=processedItems.filter(i=>i.quality.upscaled).length;
   const warnings=resultsGrid.querySelectorAll('.spec-badge.warn').length;
-  statusText.textContent=`완료 ${processedItems.length}/${sourceImages.length}개 · 확대 ${up}개 · 원본 크기 유지 ${processedItems.length-up}개`+
+  statusText.textContent=`완료 ${processedItems.length}/${sourceImages.length}개 · 확대 ${up}개 · 크롭 크기 유지 ${processedItems.length-up}개`+
     (warnings?` · 규격 검수 ${warnings}개`:'')+(errors.length?` · 실패 ${errors.length}개: ${errors.join(' / ')}`:'');
 }
 function findSmartGridCuts(img, cols, rows, tolerance) {
@@ -574,6 +599,16 @@ function sampleBackgroundColor(data, width, height) {
   return IllustMask.sampleBackground(data, width, height);
 }
 
+function alphaBounds(data,w,h) {
+  let minX=w,minY=h,maxX=-1,maxY=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++) {
+    if(data[(y*w+x)*4+3]===0)continue;
+    if(x<minX)minX=x;if(x>maxX)maxX=x;
+    if(y<minY)minY=y;if(y>maxY)maxY=y;
+  }
+  return maxX<minX||maxY<minY?null:{x:minX,y:minY,width:maxX-minX+1,height:maxY-minY+1};
+}
+
 async function processCell(img, sx, sy, sw, sh, opts, fileName) {
   const workCanvas = document.createElement('canvas');
   workCanvas.width = sw;
@@ -591,26 +626,10 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
     ctx.putImageData(imgData, 0, 0);
   }
 
-  // Find bounding box of non-transparent pixels
-  let minX = sw, minY = sh, maxX = -1, maxY = -1;
-  for (let y = 0; y < sh; y++) {
-    for (let x = 0; x < sw; x++) {
-      const alpha = data[(y * sw + x) * 4 + 3];
-      if (alpha > 8) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-
-  if (maxX < minX || maxY < minY) {
-    return null; // Empty cell
-  }
-
-  const cropW = maxX - minX + 1;
-  const cropH = maxY - minY + 1;
+  // Include even the faintest nonzero alpha so artwork edges are not clipped.
+  const bounds=alphaBounds(data,sw,sh);
+  if(!bounds)return null;
+  const {x:minX,y:minY,width:cropW,height:cropH}=bounds;
 
   // Calculate output dimensions
   let outContentW = cropW;
@@ -773,7 +792,7 @@ function renderResults() {
     card.querySelector('img').alt = item.name;
     const notes = [];
     if (item.quality?.resizeOnly) {
-      notes.push(`원본 ${item.quality.originalW}×${item.quality.originalH}px · ${item.quality.upscaled ? '필요 해상도 확대' : '원본 크기 유지'}`);
+      notes.push(`원본 ${item.quality.originalW}×${item.quality.originalH}px · 크롭 ${item.quality.cropW}×${item.quality.cropH}px · ${item.quality.upscaled ? '필요 해상도 확대' : '크롭 크기 유지'}`);
       if (item.sourceName !== item.name) notes.push('원본 파일명: ' + item.sourceName);
       if (item.quality.clarity) notes.push('미세 선명도 보정');
       if (!item.quality.transparent) notes.push('⚠ 투명 배경 없음');
@@ -795,7 +814,7 @@ function renderResults() {
   });
 }
 
-saveToFolderBtn.addEventListener('click', async () => {
+saveToFolderBtn.addEventListener('click', trackWork(async () => {
   if (processedItems.length === 0) return;
   if (!window.showDirectoryPicker) {
     alert('이 브라우저는 폴더 직접 저장을 지원하지 않습니다. Chrome 또는 Edge를 사용하거나 ZIP 다운로드를 이용해 주세요.');
@@ -834,9 +853,9 @@ saveToFolderBtn.addEventListener('click', async () => {
     saveToFolderBtn.textContent = '폴더 저장';
     saveToFolderBtn.disabled = false;
   }
-});
+}));
 
-downloadAllBtn.addEventListener('click', async () => {
+downloadAllBtn.addEventListener('click', trackWork(async () => {
   if (processedItems.length === 0) return;
   downloadAllBtn.disabled = true;
   downloadAllBtn.textContent = 'ZIP 압축 중...';
@@ -858,7 +877,7 @@ downloadAllBtn.addEventListener('click', async () => {
 
   downloadAllBtn.disabled = false;
   downloadAllBtn.textContent = `전체 ZIP 다운로드 (${processedItems.length}개)`;
-});
+}));
 
 // Set exactly one pHYs chunk without re-encoding image data.
 async function injectPngDpi(blob, dpi) {
@@ -1055,5 +1074,7 @@ function crc32(bytes) {
  $('smCsv').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;const s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()),rows=parse(s),h=rows[0]||[],m=h.includes('elementName')?'miri':'adobe',fi=h.indexOf(m==='miri'?'fileName':'Filename'),ti=h.indexOf(m==='miri'?'elementName':'Title'),ki=h.indexOf(m==='miri'?'keywords':'Keywords');if([fi,ti,ki].some(i=>i<0))throw Error('플랫폼 CSV 헤더를 확인하세요.');let count=0,miss=[];for(const r of rows.slice(1)){if(!r[fi])continue;const v=match(r[fi],m);if(!v||validate(v,m)){miss.push(r[fi]);continue;}r[ti]=v.title;r[ki]=v.keywords.join(',');count++;}if(!count)throw Error('유효한 파일명 매칭 없음');download(encode(rows),f.name.replace(/\.csv$/i,'')+'_updated_UTF8.csv','text/csv;charset=utf-8');msg(count+'개 업데이트 · 미매칭/미완성 '+miss.length+'개'+(miss.length?' ('+miss.slice(0,10).join(', ')+')':'')+' · 기존 ID 및 기타 열 유지');}catch(err){msg(err.message);}finally{e.target.value='';}};
  $('smExport').onclick=()=>{try{const m=mode(),rows=[m==='miri'?['fileName','uniqueId','elementName','keywords','tier','contentType']:['Filename','Title','Keywords','Category','Releases']];if(!processedItems.length)throw Error('먼저 이미지를 분리하세요.');for(const i of processedItems){const v=get(i.name,m),err=validate(v,m);if(err)throw Error(i.name+': '+err);if(m==='miri'&&i.format!=='png')throw Error('미리캔버스 신규 CSV는 PNG만 지원합니다.');rows.push(m==='miri'?[base(i.name),'',v.title,v.keywords.join(','),'Premium','PNG element']:[i.name,v.title,v.keywords.join(','),'','']);}download(encode(rows),m==='miri'?'MiriCanvas_metadata_UTF8.csv':'AdobeStock_metadata_UTF8.csv','text/csv;charset=utf-8');msg('CSV 저장 완료 · UTF-8 BOM 없음');}catch(e){msg(e.message);}};
  $('smZip').onclick=async()=>{try{if(!processedItems.length)throw Error('먼저 이미지를 분리하세요.');const z=new JSZip(),subset=Object.create(null);for(const i of processedItems){z.file(i.name,i.blob);if(library[i.name])subset[i.name]=library[i.name];}z.file('illust_metadata_library.json',JSON.stringify({version:1,library:subset},null,2));download(await z.generateAsync({type:'blob'}),'stock_elements.zip');msg('이미지 + 메타데이터 JSON 다운로드 완료');}catch(e){msg(e.message);}};
+ for(const id of ['smSheet','smZip','smPrompt']) $(id).onclick=trackWork($(id).onclick);
+ for(const id of ['smImport','smCsv']) $(id).onchange=trackWork($(id).onchange);
  msg('저장된 파일 '+Object.keys(library).length+'개');
 })();

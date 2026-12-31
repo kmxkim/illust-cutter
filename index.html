@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Illust-Cutter</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%238b2635'/%3E%3Crect x='14' y='14' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Crect x='33' y='14' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='14' y='33' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='36' y='36' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Cpath d='M10 31H54M31 10V54' stroke='%23f7f3ee' stroke-width='2' stroke-dasharray='3 3' opacity='0.75'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=20261231-1" />
+  <link rel="stylesheet" href="style.css?v=20261231-2" />
   <!-- JSZip for bulk ZIP download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <!-- ImageTracerJS for bitmap to SVG vector tracing -->
@@ -129,7 +129,7 @@
           <h2 id="outputSectionTitle">3. 미리캔버스 규격 출력</h2>
           <div id="elementSettings" class="hidden element-settings">
             <strong>투명 PNG 원본 유지</strong>
-            <p class="hint">배경·칼선·여백 재처리 없이 비율 유지. 고품질 리샘플링으로 필요한 크기만 확대합니다.</p>
+            <p class="hint">배경·칼선은 재처리하지 않으며, 완전 투명한 바깥 여백만 크롭합니다. 그림 비율을 유지하여 필요한 크기만 확대합니다.</p>
             <label class="checkbox-row"><input type="checkbox" id="clarityCheck" /> <span>미세 선명도 보정 (선택)</span></label>
             <p class="hint">불투명한 내부 색상만 약하게 보정. 수채화에는 기본 해제를 권장합니다.</p>
           </div>
@@ -165,10 +165,10 @@
           <div class="control-group sheet-only">
             <div class="label-row">
               <label for="paddingRange">투명 여백 (크롭 후 패딩)</label>
-              <span id="paddingVal" class="val-badge">8 px</span>
+              <span id="paddingVal" class="val-badge">0 px</span>
             </div>
-            <input type="range" id="paddingRange" min="0" max="100" value="8" />
-            <p class="hint">기본 8 px의 투명 여백으로 잘림을 방지합니다.</p>
+            <input type="range" id="paddingRange" min="0" max="100" value="0" />
+            <p class="hint">기본 0px: 그림의 투명 경계에 맞춰 타이트하게 크롭. 필요할 때만 여백을 추가합니다.</p>
           </div>
 
           <div class="control-group sheet-only">
@@ -194,6 +194,7 @@
             <button class="chip" data-bg="checker">체크무늬(투명)</button>
             <button class="chip active" data-bg="dark">어두운 배경</button>
             <button class="chip" data-bg="light">흰 배경</button>
+            <button type="button" id="clearWorkBtn" class="btn secondary compact" title="미저장 이미지 작업만 초기화. 저장한 파일과 제목·키워드는 유지">작업 캐시 비우기</button>
           </div>
         </div>
 
@@ -213,7 +214,7 @@
     </main>
   </div>
 
-  <script src="background.js?v=20261231-1"></script>
-  <script src="app.js?v=20261231-1"></script>
+  <script src="background.js?v=20261231-2"></script>
+  <script src="app.js?v=20261231-2"></script>
 </body>
 </html>

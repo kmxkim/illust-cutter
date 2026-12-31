@@ -17,8 +17,8 @@ const outputFormatSelect = document.getElementById('outputFormatSelect');
 const svgColorsGroup = document.getElementById('svgColorsGroup');
 const svgColorsRange = document.getElementById('svgColorsRange');
 const svgColorsVal = document.getElementById('svgColorsVal');
-const paddingRange = document.getElementById('paddingRange');
 const paddingVal = document.getElementById('paddingVal');
+const platformPadding = platform => platform === 'adobe' ? 2 : 0;
 const prefixInput = document.getElementById('prefixInput');
 const processBtn = document.getElementById('processBtn');
 const saveToFolderBtn = document.getElementById('saveToFolderBtn');
@@ -77,14 +77,14 @@ const PLATFORM_CONFIG = {
   adobe: {
     title: '3. Adobe Stock 업스케일 출력',
     pngLabel: 'PNG (300dpi · Adobe Stock 권장)',
-    sizeLabel: '출력 해상도 (4MP 이상)',
+    sizeLabel: '출력 해상도 (5MP 이상)',
     dpi: 300,
-    pills: ['최소 4MP (400만 화소)+', '투명 PNG · 300dpi', '45MB 이하'],
+    pills: ['출력 최소 5MP (공식 최소 4MP)', '투명 PNG · 300dpi', '45MB 이하'],
     sizes: [
-      { value: 'mp:4.2', label: '4.2 MP 자동 업스케일 (4MP 최소 충족 · 권장)', selected: true },
+      { value: 'mp:5.0', label: '5.0 MP 자동 업스케일 (최소 출력 기준)', selected: true },
       { value: 'mp:6.0', label: '6.0 MP 고화질 업스케일' },
       { value: 'mp:8.0', label: '8.0 MP 초고화질 업스케일' },
-      { value: 'long:4000', label: '긴 변 4,000 px (초대형)' },
+      { value: 'long:4000', label: '긴 변 4,000px 이상 · 최소 5MP' },
     ],
   },
 };
@@ -93,6 +93,7 @@ function applyPlatformMode(platform, reprocess = true) {
   if (processing) return;
   currentPlatform = platform === 'adobe' ? 'adobe' : 'miri';
   const cfg = PLATFORM_CONFIG[currentPlatform];
+  paddingVal.textContent = `${platformPadding(currentPlatform)} px`;
 
   document.querySelectorAll('.platform-tab').forEach((tab) => {
     const isActive = tab.dataset.platform === currentPlatform;
@@ -127,10 +128,10 @@ function applyPlatformMode(platform, reprocess = true) {
     outputSectionTitle.textContent = currentPlatform === 'adobe' ? '2. Adobe Stock 규격 출력' : '2. 미리캔버스 규격 출력';
     targetSizeGroup.classList.remove('hidden');
     svgColorsGroup.classList.add('hidden');
-    targetSizeLabel.textContent = currentPlatform === 'adobe' ? '출력 해상도 (짧은 변 1,600px · 4MP 이상)' : '출력 짧은 변';
+    targetSizeLabel.textContent = currentPlatform === 'adobe' ? '출력 해상도 (짧은 변 1,600px · 5MP 이상)' : '출력 짧은 변';
     if (currentPlatform === 'adobe') {
-      targetSizeSelect.options[0].textContent = '4.2MP · 짧은 변 1,600px (필요한 경우만 확대)';
-      specPills.innerHTML = '<span class="pill ok">4MP 이상</span><span class="pill ok">짧은 변 1,600px+</span><span class="pill ok">투명 PNG · sRGB</span><span class="pill ok">45MB 이하</span>';
+      targetSizeSelect.options[0].textContent = '5MP · 짧은 변 1,600px (필요한 경우만 확대)';
+      specPills.innerHTML = '<span class="pill ok">최소 5MP 출력</span><span class="pill ok">짧은 변 1,600px+</span><span class="pill ok">투명 PNG · sRGB</span><span class="pill ok">45MB 이하</span>';
     }
   }
   if (reprocess && sourceImages.length > 0 && sourceMode === inputMode) processAll();
@@ -182,9 +183,6 @@ toleranceRange.addEventListener('input', () => {
 });
 featherRange.addEventListener('input', () => {
   featherVal.textContent = featherRange.value;
-});
-paddingRange.addEventListener('input', () => {
-  paddingVal.textContent = `${paddingRange.value} px`;
 });
 svgColorsRange.addEventListener('input', () => {
   svgColorsVal.textContent = `${svgColorsRange.value} 색`;
@@ -345,7 +343,7 @@ async function processAll() {
   const targetSize = targetSizeSelect.value;
   const outputFormat = outputFormatSelect.value;
   const svgColors = parseInt(svgColorsRange.value, 10);
-  const padding = parseInt(paddingRange.value, 10);
+  const padding = platformPadding(currentPlatform);
   const platform = currentPlatform;
   const dpi = PLATFORM_CONFIG[platform].dpi;
   const customPrefix = (prefixInput.value || '').trim();
@@ -414,12 +412,13 @@ async function processAll() {
 function existingOutputDimensions(w,h,platform,target) {
   let scale=1;
   if(platform==='adobe'){
-    const targetMP=target.startsWith('mp:') ? Math.max(4,Number(target.slice(3))) : 4.2;
+    const targetMP=target.startsWith('mp:') ? Math.max(5,Number(target.slice(3))) : 5;
     scale=Math.max(1,1600/Math.min(w,h),Math.sqrt(targetMP*1000000/(w*h)));
     if(target.startsWith('long:'))scale=Math.max(scale,Number(target.slice(5))/Math.max(w,h));
   } else if(target!=='original') scale=Math.max(1,Number(target)/Math.min(w,h));
   const width=Math.ceil(w*scale),height=Math.ceil(h*scale);
-  if(width*height>100000000 || Math.max(width,height)>10000 || (platform==='miri'&&Math.max(width,height)>9800))
+  const border=platformPadding(platform)*2;
+  if((width+border)*(height+border)>100000000 || Math.max(width,height)+border>10000 || (platform==='miri'&&Math.max(width,height)>9800))
     throw Error('해상도 상한을 초과합니다. 원본 비율과 투명도를 유지하려면 더 작은 규격을 선택하세요.');
   return {width,height};
 }
@@ -485,20 +484,21 @@ async function convertExistingPng(file,platform,target,clarity,name) {
     const bounds=alphaBounds(sourceCtx.getImageData(0,0,w,h).data,w,h);
     if(!bounds)throw Error('완전 투명한 이미지');
     const {x,y,width:cropW,height:cropH}=bounds;
-    const {width,height}=existingOutputDimensions(cropW,cropH,platform,target);
+    const {width:contentW,height:contentH}=existingOutputDimensions(cropW,cropH,platform,target);
+    const padding=platformPadding(platform),width=contentW+padding*2,height=contentH+padding*2;
     canvas.width=width;canvas.height=height;
     const ctx=canvas.getContext('2d',{alpha:true,colorSpace:'srgb',willReadFrequently:true});
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-    ctx.drawImage(img,x,y,cropW,cropH,0,0,width,height);
+    ctx.drawImage(img,x,y,cropW,cropH,padding,padding,contentW,contentH);
     if(clarity)sharpenOpaqueCenter(ctx,width,height);
-    const pixels=ctx.getImageData(0,0,width,height).data;
+    const pixels=ctx.getImageData(padding,padding,contentW,contentH).data;
     let transparent=false,visible=false;
     for(let i=3;i<pixels.length;i+=4){if(pixels[i]===0)transparent=true;if(pixels[i]>0)visible=true;if(transparent&&visible)break;}
     if(!visible)throw Error('완전 투명한 이미지');
     const raw=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG 저장 실패')),'image/png'));
     const blob=await markPngSrgb(await injectPngDpi(raw,PLATFORM_CONFIG[platform].dpi));
     return {name,sourceName:file.name,format:'png',blob,url:URL.createObjectURL(blob),width,height,sizeBytes:blob.size,dpi:await readPngDpi(blob),platform,
-      quality:{resizeOnly:true,originalW:w,originalH:h,cropW,cropH,upscaled:width>cropW||height>cropH,transparent,clarity,minSide:platform==='adobe'?1600:target==='original'?700:Math.max(700,Number(target))}};
+      quality:{resizeOnly:true,originalW:w,originalH:h,cropW,cropH,padding,upscaled:contentW>cropW||contentH>cropH,transparent,clarity,minSide:platform==='adobe'?1600:target==='original'?700:Math.max(700,Number(target))}};
   }finally{img.close();canvas.width=canvas.height=0;}
 }
 async function processExistingElements(){
@@ -635,7 +635,10 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
   let outContentW = cropW;
   let outContentH = cropH;
 
-  if (opts.targetSize && opts.targetSize.startsWith('mp:')) {
+  if (opts.platform === 'adobe' && opts.outputFormat !== 'svg') {
+    const dims=existingOutputDimensions(cropW,cropH,'adobe',opts.targetSize);
+    outContentW=dims.width;outContentH=dims.height;
+  } else if (opts.targetSize && opts.targetSize.startsWith('mp:')) {
     const targetMP = parseFloat(opts.targetSize.slice(3)) * 1000000;
     const scale = Math.sqrt(targetMP / (cropW * cropH));
     outContentW = Math.ceil(cropW * scale);
@@ -665,11 +668,12 @@ async function processCell(img, sx, sy, sw, sh, opts, fileName) {
     cutlines: maskReport?.cutlines || 0,
     touchesEdge: maskReport?.touchesEdge || false,
     transparent: maskReport ? maskReport.alphaCount > 0 : data.some((v,i)=>i%4===3&&v<255),
-    minSide: opts.platform === 'miri' && /^\d+$/.test(opts.targetSize) ? Math.max(700, Number(opts.targetSize)) : 700,
+    minSide: opts.platform === 'adobe' && opts.outputFormat !== 'svg' ? 1600 : opts.platform === 'miri' && /^\d+$/.test(opts.targetSize) ? Math.max(700, Number(opts.targetSize)) : 700,
   };
   const source = { img, sx, sy, sw, sh, opts: {...opts} };
   const finalW = outContentW + opts.padding * 2;
   const finalH = outContentH + opts.padding * 2;
+  if (opts.platform==='adobe'&&opts.outputFormat!=='svg'&&(outContentW*outContentH<5000000||Math.min(outContentW,outContentH)<1600||finalW*finalH>100000000)) throw Error('Adobe 5MP 출력 기준과 최대 해상도를 동시에 충족할 수 없습니다.');
 
   const outCanvas = document.createElement('canvas');
   outCanvas.width = finalW;
@@ -756,14 +760,14 @@ function renderResults() {
     const isSpecOk = isSvg
       ? item.sizeBytes <= 150 * 1024 && longSide <= 6000
       : isAdobe
-        ? mp >= 4.0 && mp <= 100.0 && item.sizeBytes <= 45000000 && shortSide >= (item.quality?.minSide || 1) && item.quality?.transparent
+        ? mp >= 5.0 && mp <= 100.0 && item.sizeBytes <= 45000000 && shortSide >= (item.quality?.minSide || 1) && item.quality?.transparent
         : shortSide >= (item.quality?.minSide || 700) && longSide <= 9800 && item.sizeBytes <= 50 * 1024 * 1024 && item.dpi >= 120 && item.quality?.transparent;
     const badgeText = isSpecOk
       ? (isAdobe && !isSvg ? `${mp.toFixed(1)} MP · 규격 충족` : '규격 충족')
       : isSvg
         ? '150KB 초과'
         : isAdobe
-          ? !item.quality?.transparent ? '투명도 확인' : shortSide < (item.quality?.minSide || 1) ? '짧은 변 부족' : mp < 4 ? `4MP 미만 (${mp.toFixed(1)} MP)` : '규격 확인'
+          ? !item.quality?.transparent ? '투명도 확인' : shortSide < (item.quality?.minSide || 1) ? '짧은 변 부족' : mp < 5 ? `5MP 미만 (${mp.toFixed(1)} MP)` : '규격 확인'
           : shortSide < (item.quality?.minSide || 700) ? '짧은 변 부족' : item.dpi < 120 ? 'DPI 부족' : !item.quality?.transparent ? '투명도 확인' : '규격 확인';
     const sizeKB = (item.sizeBytes / 1024).toFixed(1);
     const dpiLabel = item.dpi || 0;
@@ -792,7 +796,7 @@ function renderResults() {
     card.querySelector('img').alt = item.name;
     const notes = [];
     if (item.quality?.resizeOnly) {
-      notes.push(`원본 ${item.quality.originalW}×${item.quality.originalH}px · 크롭 ${item.quality.cropW}×${item.quality.cropH}px · ${item.quality.upscaled ? '필요 해상도 확대' : '크롭 크기 유지'}`);
+      notes.push(`원본 ${item.quality.originalW}×${item.quality.originalH}px · 크롭 ${item.quality.cropW}×${item.quality.cropH}px · 여백 ${item.quality.padding}px · ${item.quality.upscaled ? '필요 해상도 확대' : '크롭 크기 유지'}`);
       if (item.sourceName !== item.name) notes.push('원본 파일명: ' + item.sourceName);
       if (item.quality.clarity) notes.push('미세 선명도 보정');
       if (!item.quality.transparent) notes.push('⚠ 투명 배경 없음');

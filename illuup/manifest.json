@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "IlluUp · 일러업",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Illuyo 일러스트 업로드 도우미 · 미리캔버스 및 Adobe Stock",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp9ehcFHMCRF9x6v47ktY03y+Eju2M+XJV5dB98BjXXR88YWtD2xKcdzocyLLRMiTl+/k4SYStWn/KQV/csPJ87PRwjZtlsst4gQatp1ek3LLlkPgHT7QqZ2bCdhvktTQCtmOAyJ2yzmtkUBhjfLlb8rVVjc5ZhugEEKi8P/5MpBtUDodNwAgxSCnBwLZ9M1rCALy9WDN/g/P0PHzk/Bb9GoIInINUo6fg1PkjiSFIPGkap6w1fzIS/l9e43gBfad3bq9pWEzWTBgvZYX5AE8OE7JTs9AEn7JJvHimO8JTNP9oeXxDYCioxjAp6z5/GfQRPtr5vrNhUchvWM7QPOjqQIDAQAB",
   "host_permissions": [

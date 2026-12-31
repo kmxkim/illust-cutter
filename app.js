@@ -332,6 +332,7 @@ async function processAll() {
   // Revoke old URLs
   processedItems.forEach((item) => URL.revokeObjectURL(item.url));
   processedItems = [];
+  document.getElementById('folderSaveStatus').textContent='';
 
   const cols = Math.max(1, Math.min(10, parseInt(colsInput.value, 10) || 3));
   const rows = Math.max(1, Math.min(10, parseInt(rowsInput.value, 10) || 3));
@@ -403,7 +404,7 @@ async function processAll() {
   processBtn.disabled = false;
   saveToFolderBtn.disabled = processedItems.length === 0;
   downloadAllBtn.disabled = processedItems.length === 0;
-  downloadAllBtn.textContent = `전체 ZIP 다운로드 (${processedItems.length}개)`;
+  downloadAllBtn.textContent = `전체 ZIP (${processedItems.length}개)`;
   const review = processedItems.filter(item => item.quality?.ambiguous || item.quality?.touchesEdge).length;
   statusText.textContent = `총 ${processedItems.length}개의 단일 ${outputFormat.toUpperCase()} 요소가 준비되었습니다.` + (review ? ` 정밀 검수 권장 ${review}개.` : '');
 }
@@ -505,6 +506,7 @@ async function processExistingElements(){
   processing=true;processBtn.disabled=true;saveToFolderBtn.disabled=downloadAllBtn.disabled=true;
   const platform=currentPlatform,target=targetSizeSelect.value,clarity=clarityCheck.checked;
   processedItems.forEach(i=>URL.revokeObjectURL(i.url));processedItems=[];
+  document.getElementById('folderSaveStatus').textContent='';
   const used=new Set(),errors=[];
   for(let i=0;i<sourceImages.length;i++){
     const file=sourceImages[i].file;
@@ -515,7 +517,7 @@ async function processExistingElements(){
   renderResults();
   processing=false;processBtn.disabled=false;
   saveToFolderBtn.disabled=downloadAllBtn.disabled=!processedItems.length;
-  downloadAllBtn.textContent=`전체 ZIP 다운로드 (${processedItems.length}개)`;
+  downloadAllBtn.textContent=`전체 ZIP (${processedItems.length}개)`;
   const up=processedItems.filter(i=>i.quality.upscaled).length;
   const warnings=resultsGrid.querySelectorAll('.spec-badge.warn').length;
   statusText.textContent=`완료 ${processedItems.length}/${sourceImages.length}개 · 확대 ${up}개 · 크롭 크기 유지 ${processedItems.length-up}개`+
@@ -845,16 +847,14 @@ saveToFolderBtn.addEventListener('click', trackWork(async () => {
       await writable.write(item.blob);
       await writable.close();
     }
-    saveToFolderBtn.textContent = `✅ ${processedItems.length}개 저장 완료`;
-    setTimeout(() => {
-      saveToFolderBtn.textContent = '폴더 저장';
-      saveToFolderBtn.disabled = false;
-    }, 2500);
+    saveToFolderBtn.textContent = '개별 파일 폴더 저장';
+    document.getElementById('folderSaveStatus').textContent = '✓ '+processedItems.length+'개 저장 완료 · '+dirHandle.name;
+    saveToFolderBtn.disabled = false;
   } catch (err) {
     if (err.name !== 'AbortError') {
       alert(`폴더 저장 중 오류가 발생했습니다: ${err.message}`);
     }
-    saveToFolderBtn.textContent = '폴더 저장';
+    saveToFolderBtn.textContent = '개별 파일 폴더 저장';
     saveToFolderBtn.disabled = false;
   }
 }));
@@ -880,7 +880,7 @@ downloadAllBtn.addEventListener('click', trackWork(async () => {
   URL.revokeObjectURL(url);
 
   downloadAllBtn.disabled = false;
-  downloadAllBtn.textContent = `전체 ZIP 다운로드 (${processedItems.length}개)`;
+  downloadAllBtn.textContent = `전체 ZIP (${processedItems.length}개)`;
 }));
 
 // Set exactly one pHYs chunk without re-encoding image data.
@@ -993,95 +993,78 @@ function crc32(bytes) {
  const panel=E('section');panel.className='card stock-panel';
  panel.innerHTML=`
   <div class="stock-heading">
-    <h2>4. 제목 · 키워드 관리</h2>
-    <p id="smStatus" role="status"></p>
+    <h2>제목 · 키워드</h2><span id="smProgress" class="stock-count">0 / 0 완료</span>
   </div>
-  <div class="stock-fields">
-    <div class="stock-field">
-      <label for="smPlatform">플랫폼 · 언어</label>
-      <select id="smPlatform"><option value="miri">미리캔버스 · 한국어</option><option value="adobe">Adobe Stock · 영어</option></select>
+  <select hidden id="smPlatform"><option value="miri">미리캔버스</option><option value="adobe">Adobe Stock</option></select>
+  <div class="stock-step">
+    <div class="stock-step-copy"><span class="stock-step-num">1</span><div><h3>메타데이터 준비</h3><p>ChatGPT에게 현재 화면의 요소별 제목·키워드를 요청한 뒤 JSON을 불러오세요.</p></div></div>
+    <div class="stock-meta-row">
+      <label class="stock-language"><span id="smPlatformLabel">미리캔버스 · 언어</span><select id="smLanguage" aria-label="제목 및 키워드 언어"><option value="ko">한국어</option><option value="en">English</option></select></label>
+      <button type="button" class="btn secondary compact" id="smImportBtn">제목·키워드 JSON 불러오기</button>
+      <input hidden type="file" id="smImport" accept=".json">
+      <button type="button" class="btn secondary compact" id="smReuse" hidden>기존 한글 메타데이터 가져오기</button>
     </div>
-    <div class="stock-field stock-keywords">
-      <label for="smCommon">공통 키워드 (쉼표 구분)</label>
-      <div class="stock-inline">
-        <input type="text" id="smCommon" placeholder="예: 새해, 양띠, 수채화">
-        <button type="button" class="btn secondary compact" id="smApply" title="현재 분리된 전체 이미지에 공통 키워드 추가 및 저장">전체 적용</button>
-      </div>
-    </div>
+    <details class="stock-extra" id="smHelp"><summary>키워드 작성 도구 (선택)</summary>
+      <p>각 요소를 직접 편집하거나, 외부 AI에 전달할 자료가 필요할 때 사용하세요.</p>
+      <div class="stock-inline"><input type="text" id="smCommon" aria-label="공통 키워드 (쉼표 구분)" placeholder="공통 키워드 (쉼표 구분)"><button type="button" class="btn secondary compact" id="smApply">전체 적용</button></div>
+      <div class="stock-actions"><button type="button" class="btn secondary compact" id="smPrompt">AI 작성 지침 복사</button><button type="button" class="btn secondary compact" id="smSheet">AI용 작은 미리보기 ZIP</button></div>
+    </details>
   </div>
-  <div class="stock-tools">
-    <section class="stock-tool-group" aria-label="AI 제목 키워드 만들기">
-      <h3>AI 제목·키워드 만들기</h3>
-      <p>이미지와 지침을 AI에 전달한 뒤 결과를 불러오기.</p>
-      <div class="stock-actions">
-        <button type="button" class="btn secondary compact" id="smSheet" title="AI에 첨부할 파일명 포함 이미지 모음 ZIP 다운로드">① 이미지 모음</button>
-        <button type="button" class="btn secondary compact" id="smPrompt" title="AI에게 전달할 제목·키워드 작성 지침 복사">② 지침 복사</button>
-        <button type="button" class="btn secondary compact" id="smImportBtn" title="AI가 만든 JSON 또는 백업 JSON 불러오기">③ 결과 불러오기</button>
-        <input hidden type="file" id="smImport" accept=".json">
-      </div>
-    </section>
-    <section class="stock-tool-group" aria-label="제출용 CSV">
-      <h3>제출용 CSV</h3>
-      <p>플랫폼에서 받은 CSV의 ID 유지 또는 새 CSV 작성.</p>
-      <div class="stock-actions">
-        <button type="button" class="btn primary compact" id="smCsvBtn" title="플랫폼에서 다운로드한 CSV에 저장된 제목·키워드 매칭">받은 CSV 채우기</button>
-        <input hidden type="file" id="smCsv" accept=".csv">
-        <button type="button" class="btn secondary compact" id="smExport" title="현재 분리된 이미지의 새 메타데이터 CSV 다운로드">새 CSV 만들기</button>
-      </div>
-    </section>
-    <section class="stock-tool-group" aria-label="스톡 사이트 업로드">
-      <h3>스톡 사이트 업로드</h3>
-      <p>완성된 PNG와 제목·키워드를 일러업(IlluUp)으로 전달. 플랫폼의 최종 심사는 직접 검토.</p>
-      <div class="stock-actions"><button type="button" class="btn primary compact" id="smSendUpload">일러업으로 전달</button> <small id="smBridgeStatus" role="status">연결 확인 중…</small></div>
-    </section>
-    <section class="stock-tool-group" aria-label="백업과 복원">
-      <h3>백업 · 보관</h3>
-      <p>다른 기기에서도 복원 가능. JSON은 결과 불러오기로 복원.</p>
-      <div class="stock-actions">
-        <button type="button" class="btn secondary compact" id="smBackup" title="브라우저에 저장된 모든 제목·키워드 JSON 다운로드">전체 메타데이터</button>
-        <button type="button" class="btn secondary compact" id="smZip" title="현재 이미지와 메타데이터를 함께 ZIP으로 다운로드">이미지 + JSON ZIP</button>
-      </div>
-    </section>
-  </div>`;
-
+  <div class="stock-step stock-upload-step">
+    <div class="stock-step-copy"><span class="stock-step-num">2</span><div><h3>일러업으로 업로드 준비</h3><p>PNG와 메타데이터를 함께 전달하고 대상 계정과 실제 파일 등록은 일러업에서 확인하세요.</p></div></div>
+    <div class="stock-upload-row"><button type="button" class="btn primary" id="smSendUpload">일러업으로 전달</button><span id="smBridgeStatus" class="stock-connection" role="status">연결 확인 중…</span></div>
+    <p id="smStatus" class="stock-status" role="status" aria-live="polite"></p>
+  </div>
+  <details class="stock-extra stock-advanced"><summary>CSV · 백업 (수동 작업)</summary>
+    <div class="stock-actions"><button type="button" class="btn secondary compact" id="smCsvBtn">받은 CSV에 메타데이터 채우기</button><input hidden type="file" id="smCsv" accept=".csv"><button type="button" class="btn secondary compact" id="smExport">새 CSV 저장</button><button type="button" class="btn secondary compact" id="smBackup">메타데이터 JSON 백업</button><button type="button" class="btn secondary compact" id="smZip">이미지 + JSON ZIP</button></div>
+  </details>`;
  resultsGrid.before(panel);
- const msg=s=>$('smStatus').textContent=s;
+ const msg=(s,kind='info')=>{const el=$('smStatus');el.textContent=s;el.dataset.kind=kind;};
  $('smImportBtn').onclick=()=>$('smImport').click();
  $('smCsvBtn').onclick=()=>$('smCsv').click();
  const mode=()=>$('smPlatform').value;
+ let adobeLanguage='en';try{if(localStorage.getItem('illuyo-adobe-language')==='ko')adobeLanguage='ko';}catch(e){}
+ const language=(m=mode())=>m==='miri'?'ko':adobeLanguage;
+ const slot=(m=mode(),lang=language(m))=>m==='adobe'&&lang==='ko'?'adobe-ko':m;
  const cap=m=>m==='miri'?25:49;
- const get=(name,m=mode())=>library[name]?.[m]||{title:'',keywords:[]};
- const put=(name,m,v)=>{if(!Object.prototype.hasOwnProperty.call(library,name))library[name]={};library[name][m]=v;};
- const validate=(v,m)=>{if(!v.title.trim()||!v.keywords.length)return '제목 또는 키워드 누락';if(v.keywords.length>cap(m))return '키워드 최대 '+cap(m)+'개 초과';if(m==='miri'&&(Array.from(v.title).length>100||!/^[\p{L}\p{N} ]+$/u.test(v.title)))return '제목 100자 이내, 특수기호 제외';if(m==='adobe'&&(Array.from(v.title).length>70||v.title.includes(',')))return '제목 70자 이내, 쉼표 제외';return '';};
- const download=(data,name,type)=>{const b=data instanceof Blob?data:new Blob([data],{type}),u=URL.createObjectURL(b),a=E('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+ const get=(name,m=mode(),lang=language(m))=>library[name]?.[slot(m,lang)]||{title:'',keywords:[]};
+ const put=(name,m,v,lang=language(m))=>{if(!Object.prototype.hasOwnProperty.call(library,name))library[name]={};library[name][slot(m,lang)]=v;};
+ const validate=(v,m,lang=language(m))=>{if(!v.title.trim()||!v.keywords.length)return '제목 또는 키워드 누락';if(v.keywords.length>cap(m))return '키워드 최대 '+cap(m)+'개 초과';if(v.keywords.some(k=>k.length>50||/[,\r\n]/.test(k)))return '키워드 길이 또는 쉼표 확인';if(m==='miri'&&(Array.from(v.title).length>100||!/^[\p{L}\p{N} ]+$/u.test(v.title)))return '제목 100자 이내, 특수기호 제외';if(m==='adobe'&&(Array.from(v.title).length>70||/[,\r\n]/.test(v.title)))return '제목 70자 이내, 쉼표 제외';if(m==='adobe'&&lang==='en'&&/[가-힣]/.test(v.title+' '+v.keywords.join(' ')))return '영어 선택 상태 · 한국어 메타데이터 확인';if(m==='adobe'&&lang==='ko'&&!/[가-힣]/.test(v.title))return '한국어 선택 상태 · 제목 언어 확인';return '';};
+ const progress=()=>{const n=processedItems.length,ready=processedItems.filter(i=>!validate(get(i.name),mode())).length;const el=$('smProgress');el.textContent=ready+' / '+n+'개 메타데이터 완료';el.dataset.ready=String(n>0&&ready===n);return {ready,n};};
+ const syncLanguage=()=>{const m=mode(),l=$('smLanguage');l.value=language(m);l.disabled=m==='miri';$('smPlatformLabel').textContent=(m==='miri'?'미리캔버스':'Adobe Stock')+' · 메타데이터 언어';$('smReuse').hidden=!(m==='adobe'&&language(m)==='ko');};
+  const download=(data,name,type)=>{const b=data instanceof Blob?data:new Blob([data],{type}),u=URL.createObjectURL(b),a=E('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
  const oldRender=renderResults;
  renderResults=function(){
   oldRender();
+  processBtn.classList.toggle('primary',!processedItems.length);processBtn.classList.toggle('secondary',!!processedItems.length);
   [...resultsGrid.querySelectorAll('.item-card')].forEach((card,i)=>{
-   const item=processedItems[i],m=mode(),v=get(item.name,m),wrap=E('div'),t=E('input'),k=E('textarea'),n=E('small');
+   const item=processedItems[i],m=mode(),lang=language(m),v=get(item.name,m,lang),wrap=E('div'),t=E('input'),k=E('textarea'),n=E('small');
    wrap.style.cssText='padding:10px;display:grid;gap:6px';t.placeholder='요소 제목';t.value=v.title;k.placeholder='검색 키워드 (쉼표 구분)';k.rows=4;k.value=v.keywords.join(', ');
    t.setAttribute('aria-label',item.name+' 제목');k.setAttribute('aria-label',item.name+' 키워드');
    [t,k].forEach(x=>x.style.cssText='width:100%;box-sizing:border-box;padding:6px;border:1px solid #aaa;border-radius:6px;font:inherit');
-   const update=()=>{const v={title:t.value.trim(),keywords:uniq(words(k.value))};put(item.name,m,v);save();n.textContent=v.keywords.length+'/'+cap(m)+' · '+(validate(v,m)||'입력 완료');};
+   const update=()=>{const v={title:t.value.trim(),keywords:uniq(words(k.value))};put(item.name,m,v,lang);save();n.textContent=v.keywords.length+'/'+cap(m)+' · '+(validate(v,m)||'입력 완료');progress();};
    t.oninput=k.oninput=update;n.textContent=v.keywords.length+'/'+cap(m)+' · '+(validate(v,m)||'입력 완료');wrap.append(t,k,n);card.append(wrap);
   });
-  msg('저장된 파일 '+Object.keys(library).length+'개 · 현재 '+processedItems.length+'개');
+  const {ready,n}=progress();msg(n?(ready===n?'메타데이터 준비 완료. 일러업으로 전달하세요.':(n-ready)+'개 제목 또는 키워드를 입력하세요.'):'먼저 요소를 분리하거나 규격을 변환하세요.');
  };
- $('smPlatform').onchange=()=>renderResults();
+ $('smPlatform').onchange=()=>{syncLanguage();renderResults();};
+ $('smLanguage').onchange=()=>{adobeLanguage=$('smLanguage').value==='ko'?'ko':'en';try{localStorage.setItem('illuyo-adobe-language',adobeLanguage);}catch(e){}syncLanguage();renderResults();};
+ $('smReuse').onclick=()=>{let count=0;for(const i of processedItems){const target=get(i.name,'adobe','ko');if(target.title||target.keywords.length)continue;const v=library[i.name]?.miri||library[i.sourceName]?.miri;if(v&&!validate(v,'adobe','ko')){put(i.name,'adobe',{title:v.title,keywords:[...v.keywords]},'ko');count++;}}save();renderResults();msg(count+'개 기존 한국어 메타데이터 가져오기 완료'+(count?'':' · 일치하는 원본 또는 미리캔버스 파일명이 없거나 이미 입력됨'),count?'ok':'info');};
+ syncLanguage();
  $('smApply').onclick=()=>{const m=mode(),common=words($('smCommon').value);for(const i of processedItems){const v=get(i.name,m);put(i.name,m,{title:v.title,keywords:uniq([...common,...v.keywords])});}save();renderResults();};
  $('smBackup').onclick=()=>download(JSON.stringify({version:1,library},null,2),'illust_metadata_library.json','application/json');
- $('smImport').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;const d=JSON.parse(await f.text());const m=mode();let count=0;const staging=[];
-  if(Array.isArray(d)){for(const x of d){const name=String(x.fileName||'');const item=processedItems.find(i=>i.name===name)||processedItems.filter(i=>base(i.name)===name).reduce((a,b)=>a===undefined?b:null,undefined);if(!item)throw Error('파일명 불일치: '+name);const v={title:String(x.elementName||x.title||'').trim(),keywords:uniq(words(x.keywords))};const err=validate(v,m);if(err)throw Error(name+': '+err);staging.push([item.name,m,v]);}}
-  else if(d.version===1&&d.library&&typeof d.library==='object'){for(const [name,entry] of Object.entries(d.library)){if(!/\.(png|svg|jpe?g|webp)$/i.test(name))throw Error('잘못된 파일명: '+name);for(const p of ['miri','adobe'])if(entry[p]){const v={title:String(entry[p].title||''),keywords:uniq(words(entry[p].keywords))};staging.push([name,p,v]);}}}else throw Error('지원하지 않는 JSON 형식');
-  for(const [name,p,v] of staging){put(name,p,v);count++;}save();renderResults();msg(count+'개 메타데이터 가져오기 완료');
- }catch(err){msg(err.message);}finally{e.target.value='';}};
- $('smPrompt').onclick=async()=>{const m=mode();const prompt='첨부 이미지의 정확한 파일명별 실제 소재, 색상, 형태, 스타일, 판매 포인트를 분석하세요. '+(m==='miri'?'한국어 제목 100자 이내 특수기호 제외, 최대 25개 키워드':'영어 제목, 최대 49개 키워드')+'. 구매자 검색 의도 중심, 중복 및 무관한 키워드 제외. 공통 키워드: '+$('smCommon').value+'. JSON 배열만 반환: [{"fileName":"element_01.png","elementName":"제목","keywords":["키워드"]}]. 파일 목록: '+processedItems.map(i=>i.name).join(', ');try{await navigator.clipboard.writeText(prompt);msg('AI 분석 지침 복사 완료');}catch(e){msg(e.message);}};
+ $('smImport').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;const d=JSON.parse(await f.text());const m=mode(),lang=language(m);let count=0;const staging=[];
+  if(Array.isArray(d)){for(const x of d){const name=String(x.fileName||'');const item=processedItems.find(i=>i.name===name)||(()=>{const matches=processedItems.filter(i=>base(i.name)===name||i.sourceName===name);return matches.length===1?matches[0]:null;})();if(!item)throw Error('파일명 불일치: '+name);const v={title:String(x.elementName||x.title||'').trim(),keywords:uniq(words(x.keywords))};const err=validate(v,m,lang);if(err)throw Error(name+': '+err);staging.push([item.name,m,v,lang]);}}
+  else if(d.version===1&&d.library&&typeof d.library==='object'){for(const [name,entry] of Object.entries(d.library)){if(!/\.(png|svg|jpe?g|webp)$/i.test(name))throw Error('잘못된 파일명: '+name);for(const p of ['miri','adobe','adobe-ko'])if(entry[p]){const v={title:String(entry[p].title||''),keywords:uniq(words(entry[p].keywords))};staging.push([name,p==='adobe-ko'?'adobe':p,v,p==='adobe'?'en':'ko']);}}}else throw Error('지원하지 않는 JSON 형식');
+  for(const [name,p,v,lang] of staging){put(name,p,v,lang);count++;}save();renderResults();msg(count+'개 메타데이터 가져오기 완료','ok');
+ }catch(err){msg(err.message,'error');}finally{e.target.value='';}};
+ $('smPrompt').onclick=async()=>{const m=mode();const prompt='첨부 이미지의 정확한 파일명별 실제 소재, 색상, 형태, 스타일, 판매 포인트를 분석하세요. '+(m==='miri'?'한국어 제목 100자 이내 특수기호 제외, 최대 25개 키워드':(language(m)==='ko'?'한국어':'영어')+' 제목 70자 이내, 최대 49개 키워드 (언어 혼합 금지)')+'. 구매자 검색 의도 중심, 중복 및 무관한 키워드 제외. 공통 키워드: '+$('smCommon').value+'. JSON 배열만 반환: [{"fileName":"element_01.png","elementName":"제목","keywords":["키워드"]}]. 파일 목록: '+processedItems.map(i=>i.name).join(', ');try{await navigator.clipboard.writeText(prompt);msg('AI 분석 지침 복사 완료');}catch(e){msg(e.message);}};
  $('smSheet').onclick=async()=>{try{if(!processedItems.length)throw Error('먼저 이미지를 분리하세요.');const z=new JSZip();for(let o=0;o<processedItems.length;o+=18){const batch=processedItems.slice(o,o+18),c=E('canvas');c.width=1050;c.height=300*Math.ceil(batch.length/3);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);for(let j=0;j<batch.length;j++){const i=batch[j],im=new Image();im.src=i.url;await im.decode();const x=j%3*350,y=Math.floor(j/3)*300,s=Math.min(320/im.width,250/im.height);ctx.drawImage(im,x+(350-im.width*s)/2,y+8,im.width*s,im.height*s);ctx.fillStyle='#222';ctx.font='14px sans-serif';ctx.fillText(i.name,x+8,y+280,334);}z.file('analysis_'+(o/18+1)+'.png',await new Promise(r=>c.toBlob(r,'image/png')));}download(await z.generateAsync({type:'blob'}),'stock_analysis.zip');msg('AI 분석 이미지 모음 완료');}catch(e){msg(e.message);}};
  function parse(s){let rows=[],row=[],v='',quoted=false;s=s.replace(/^\uFEFF/,'');for(let i=0;i<s.length;i++){const c=s[i];if(c==='"'){if(quoted&&s[i+1]==='"'){v+='"';i++;}else quoted=!quoted;}else if(!quoted&&c===','){row.push(v);v='';}else if(!quoted&&(c==='\r'||c==='\n')){if(c==='\r'&&s[i+1]==='\n')i++;row.push(v);rows.push(row);row=[];v='';}else v+=c;}if(quoted)throw Error('CSV 따옴표 오류');if(row.length||v){row.push(v);rows.push(row);}return rows;}
  const encode=rows=>rows.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n';
- function match(name,m){const n=String(name).trim();if(Object.prototype.hasOwnProperty.call(library,n)&&library[n][m])return library[n][m];if(/\.(png|svg|jpe?g|webp)$/i.test(n))return null;const candidates=Object.keys(library).filter(k=>base(k)===n&&library[k][m]);return candidates.length===1?library[candidates[0]][m]:null;}
- $('smCsv').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;const s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()),rows=parse(s),h=rows[0]||[],m=h.includes('elementName')?'miri':'adobe',fi=h.indexOf(m==='miri'?'fileName':'Filename'),ti=h.indexOf(m==='miri'?'elementName':'Title'),ki=h.indexOf(m==='miri'?'keywords':'Keywords');if([fi,ti,ki].some(i=>i<0))throw Error('플랫폼 CSV 헤더를 확인하세요.');let count=0,miss=[];for(const r of rows.slice(1)){if(!r[fi])continue;const v=match(r[fi],m);if(!v||validate(v,m)){miss.push(r[fi]);continue;}r[ti]=v.title;r[ki]=v.keywords.join(',');count++;}if(!count)throw Error('유효한 파일명 매칭 없음');download(encode(rows),f.name.replace(/\.csv$/i,'')+'_updated_UTF8.csv','text/csv;charset=utf-8');msg(count+'개 업데이트 · 미매칭/미완성 '+miss.length+'개'+(miss.length?' ('+miss.slice(0,10).join(', ')+')':'')+' · 기존 ID 및 기타 열 유지');}catch(err){msg(err.message);}finally{e.target.value='';}};
- $('smExport').onclick=()=>{try{const m=mode(),rows=[m==='miri'?['fileName','uniqueId','elementName','keywords','tier','contentType']:['Filename','Title','Keywords','Category','Releases']];if(!processedItems.length)throw Error('먼저 이미지를 분리하세요.');for(const i of processedItems){const v=get(i.name,m),err=validate(v,m);if(err)throw Error(i.name+': '+err);if(m==='miri'&&i.format!=='png')throw Error('미리캔버스 신규 CSV는 PNG만 지원합니다.');rows.push(m==='miri'?[base(i.name),'',v.title,v.keywords.join(','),'Premium','PNG element']:[i.name,v.title,v.keywords.join(','),'','']);}download(encode(rows),m==='miri'?'MiriCanvas_metadata_UTF8.csv':'AdobeStock_metadata_UTF8.csv','text/csv;charset=utf-8');msg('CSV 저장 완료 · UTF-8 BOM 없음');}catch(e){msg(e.message);}};
+ function match(name,m){const n=String(name).trim(),key=slot(m);if(Object.prototype.hasOwnProperty.call(library,n)&&library[n][key])return library[n][key];if(/\.(png|svg|jpe?g|webp)$/i.test(n))return null;const candidates=Object.keys(library).filter(k=>base(k)===n&&library[k][key]);return candidates.length===1?library[candidates[0]][key]:null;}
+ $('smCsv').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;const s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()),rows=parse(s),h=rows[0]||[],m=h.includes('elementName')?'miri':'adobe',fi=h.indexOf(m==='miri'?'fileName':'Filename'),ti=h.indexOf(m==='miri'?'elementName':'Title'),ki=h.indexOf(m==='miri'?'keywords':'Keywords');if([fi,ti,ki].some(i=>i<0))throw Error('플랫폼 CSV 헤더를 확인하세요.');let count=0,miss=[];for(const r of rows.slice(1)){if(!r[fi])continue;const v=match(r[fi],m);if(!v||validate(v,m)){miss.push(r[fi]);continue;}r[ti]=v.title;r[ki]=v.keywords.join(',');count++;}if(!count)throw Error('유효한 파일명 매칭 없음');download(encode(rows),f.name.replace(/\.csv$/i,'')+'_updated_UTF8.csv','text/csv;charset=utf-8');msg(count+'개 업데이트 · 미매칭/미완성 '+miss.length+'개'+(miss.length?' ('+miss.slice(0,10).join(', ')+')':'')+' · 기존 ID 및 기타 열 유지');}catch(err){msg(err.message,'error');}finally{e.target.value='';}};
+ $('smExport').onclick=()=>{try{const m=mode(),rows=[m==='miri'?['fileName','uniqueId','elementName','keywords','tier','contentType']:['Filename','Title','Keywords','Category','Releases']];if(!processedItems.length)throw Error('먼저 이미지를 분리하세요.');for(const i of processedItems){const v=get(i.name,m),err=validate(v,m);if(err)throw Error(i.name+': '+err);if(m==='miri'&&i.format!=='png')throw Error('미리캔버스 신규 CSV는 PNG만 지원합니다.');rows.push(m==='miri'?[base(i.name),'',v.title,v.keywords.join(','),'Premium','PNG element']:[i.name,v.title,v.keywords.join(','),'','']);}download(encode(rows),m==='miri'?'MiriCanvas_metadata_UTF8.csv':'AdobeStock_metadata_'+language(m).toUpperCase()+'_UTF8.csv','text/csv;charset=utf-8');msg('CSV 저장 완료 · UTF-8 BOM 없음');}catch(e){msg(e.message);}};
  $('smZip').onclick=async()=>{try{if(!processedItems.length)throw Error('먼저 이미지를 분리하세요.');const z=new JSZip(),subset=Object.create(null);for(const i of processedItems){z.file(i.name,i.blob);if(library[i.name])subset[i.name]=library[i.name];}z.file('illust_metadata_library.json',JSON.stringify({version:1,library:subset},null,2));download(await z.generateAsync({type:'blob'}),'stock_elements.zip');msg('이미지 + 메타데이터 JSON 다운로드 완료');}catch(e){msg(e.message);}};
 
  // Package a single platform batch for a private, user-confirmed uploader.
@@ -1103,29 +1086,32 @@ function crc32(bytes) {
  $('smSendUpload').onclick=async()=>{
   if(processing||pendingWork>1)return msg('진행 중인 작업을 먼저 마쳐 주세요.');
   $('smSendUpload').disabled=true;
+  $('smLanguage').disabled=true;msg('파일 및 메타데이터 확인 중…','busy');
   try{
-   const m=mode(),items=processedItems.slice();if(!items.length)throw Error('먼저 요소 분리 및 규격 변환을 완료하세요.');if(items.length>100)throw Error('한 번에 100개 이하로 나누어 주세요.');
-   for(const i of items){const v=get(i.name,m),err=validate(v,m),w=i.width,h=i.height,short=Math.min(w,h),long=Math.max(w,h);
-    if(err)throw Error(i.name+': '+err);
+   const m=mode(),lang=language(m),items=processedItems.slice(),metadata=items.map(i=>get(i.name,m,lang));if(!items.length)throw Error('먼저 요소 분리 및 규격 변환을 완료하세요.');if(items.length>100)throw Error('한 번에 100개 이하로 나누어 주세요.');
+   const invalid=items.map((i,n)=>({name:i.name,error:validate(metadata[n],m,lang)})).filter(i=>i.error);
+   if(invalid.length)throw Error(invalid.length+'개 메타데이터 확인 필요 · '+invalid[0].name+': '+invalid[0].error);
+   for(const i of items){const w=i.width,h=i.height,short=Math.min(w,h),long=Math.max(w,h);
     if(i.platform!==m||i.format!=='png'||!i.quality?.transparent)throw Error(i.name+': 선택 플랫폼의 투명 PNG로 다시 변환하세요.');
     if(m==='adobe'&&(w*h<5000000||w*h>100000000||short<1600||i.blob.size>45000000))throw Error(i.name+': Adobe 출력 규격 미충족');
     if(m==='miri'&&(short<700||long>9800||i.dpi<120||i.blob.size>50*1024*1024))throw Error(i.name+': 미리캔버스 출력 규격 미충족');
    }
-   await bridgeSend({type:'ping'});
+   const ping=await bridgeSend({type:'ping'});
+   if(m==='adobe'&&lang==='ko'&&!ping.metadataLanguage)throw Error('한국어 Adobe 업로드는 일러업 0.1.1 이상이 필요해요. IceCream Pull 후 확장을 새로고침해 주세요.');
    const rows=[m==='miri'?['fileName','uniqueId','elementName','keywords','tier','contentType']:['Filename','Title','Keywords','Category','Releases']];
    const files=[],seen=new Set(),hashes=new Set();
-   for(let n=0;n<items.length;n++){const i=items[n],v=get(i.name,m),sha256=bytesHex(await crypto.subtle.digest('SHA-256',await i.blob.arrayBuffer())),name=uploadName(i.name,sha256,m);if(seen.has(name.toLowerCase())||hashes.has(sha256))throw Error('중복 이미지 파일: '+i.name);seen.add(name.toLowerCase());hashes.add(sha256);
+   for(let n=0;n<items.length;n++){const i=items[n],v=metadata[n];msg('업로드 파일 확인 중 '+(n+1)+'/'+items.length,'busy');const sha256=bytesHex(await crypto.subtle.digest('SHA-256',await i.blob.arrayBuffer())),name=uploadName(i.name,sha256,m);if(seen.has(name.toLowerCase())||hashes.has(sha256))throw Error('중복 이미지 파일: '+i.name);seen.add(name.toLowerCase());hashes.add(sha256);
     files.push({name,sourceName:i.name,width:i.width,height:i.height,size:i.blob.size,sha256,title:v.title,keywords:v.keywords});
     rows.push(m==='miri'?[base(name),'',v.title,v.keywords.join(','),'Premium','PNG element']:[name,v.title,v.keywords.join(','),'','']);
    }
-   const id=crypto.randomUUID();await bridgeSend({type:'begin',manifest:{version:1,id,platform:m,files,csv:encode(rows)}});const chunk=512*1024;
-   for(let n=0;n<items.length;n++){const i=items[n];msg('업로더 전달 중 '+(n+1)+'/'+items.length+' · '+i.name);
+   const id=crypto.randomUUID();await bridgeSend({type:'begin',manifest:{version:1,id,platform:m,language:lang,files,csv:encode(rows)}});const chunk=512*1024;
+   for(let n=0;n<items.length;n++){const i=items[n];msg('일러업 전달 중 '+(n+1)+'/'+items.length+' · '+i.name,'busy');
     for(let offset=0;offset<i.blob.size;offset+=chunk){const data=new Uint8Array(await i.blob.slice(offset,offset+chunk).arrayBuffer());await bridgeSend({type:'part',id,index:n,offset,base64:base64Chunk(data)});}
    }
-   await bridgeSend({type:'complete',id});msg('업로더 준비 완료 · 전용 창에서 대상 계정과 파일을 확인하세요.');
-  }catch(e){msg(e.message);}finally{$('smSendUpload').disabled=false;}
+   await bridgeSend({type:'complete',id});msg('일러업 전달 완료 · 새 창에서 파일과 계정을 확인하세요.','ok');
+  }catch(e){msg(e.message,'error');}finally{$('smSendUpload').disabled=false;syncLanguage();}
  };
  for(const id of ['smSheet','smZip','smPrompt','smSendUpload']) $(id).onclick=trackWork($(id).onclick);
  for(const id of ['smImport','smCsv']) $(id).onchange=trackWork($(id).onchange);
- msg('저장된 파일 '+Object.keys(library).length+'개');
+ progress();msg('먼저 요소를 분리하거나 규격을 변환하세요.');
 })();

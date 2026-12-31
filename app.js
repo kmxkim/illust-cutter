@@ -821,43 +821,57 @@ function renderResults() {
   });
 }
 
+// The chosen output directory is scoped to this batch; never touch the source folder.
+let savedOutput = null;
+let saveMetadataCheckpoint = async () => {};
+const folderHash = async blob => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))).map(x=>x.toString(16).padStart(2,'0')).join('');
+async function existingFile(dir,name) {
+  try { return await (await dir.getFileHandle(name)).getFile(); }
+  catch(e) { if(e.name==='NotFoundError')return null; throw e; }
+}
+async function writeFolderFile(dir,name,data) {
+  const writable=await (await dir.getFileHandle(name,{create:true})).createWritable();
+  try { await writable.write(data); await writable.close(); }
+  catch(e) { await writable.abort().catch(()=>{}); throw e; }
+}
+async function saveOutputFiles(items,platform,notify=()=>{},reuse=true) {
+  if(!items.length||items.some(i=>i.platform!==platform))throw Error('현재 플랫폼의 규격으로 먼저 변환해 주세요.');
+  let dir=savedOutput?.batch===processedItems&&savedOutput.platform===platform&&reuse?savedOutput.dir:null;
+  if(!dir){
+    if(!window.showDirectoryPicker)throw Error('Chrome 또는 Edge에서 작업 폴더를 선택해 주세요.');
+    const parent=await window.showDirectoryPicker({mode:'readwrite'});
+    if(['miri','adobe'].includes(parent.name.toLowerCase())&&parent.name.toLowerCase()!==platform)
+      throw Error('다른 플랫폼의 원본 폴더는 보호합니다. 상위 작업 폴더 또는 '+platform+' 폴더를 선택하세요.');
+    dir=parent.name.toLowerCase()===platform?parent:await parent.getDirectoryHandle(platform,{create:true});
+  }
+  const files=[];
+  // Preflight the entire batch before writing anything. Identical files are reused.
+  for(let n=0;n<items.length;n++){
+    const i=items[n];notify('파일 확인 중 '+(n+1)+'/'+items.length);
+    const hash=await folderHash(i.blob),old=await existingFile(dir,i.name);
+    if(old&&(old.size!==i.blob.size||await folderHash(old)!==hash))
+      throw Error('다른 내용의 파일이 이미 있습니다: '+i.name+' · 원본 보호를 위해 다른 작업 폴더를 선택하세요.');
+    files.push({item:i,hash,old});
+  }
+  for(let n=0;n<files.length;n++){
+    const f=files[n];notify('폴더 저장 중 '+(n+1)+'/'+files.length);
+    if(!f.old)await writeFolderFile(dir,f.item.name,f.item.blob);
+    f.file=await (await dir.getFileHandle(f.item.name)).getFile();
+    if(f.file.size!==f.item.blob.size||(!f.old&&await folderHash(f.file)!==f.hash))throw Error('저장 파일 확인 실패: '+f.item.name);
+  }
+  if(processedItems.length!==items.length||items.some((i,n)=>processedItems[n]!==i)||currentPlatform!==platform)throw Error('작업이 바뀌었습니다. 현재 결과를 다시 저장하세요.');
+  savedOutput={batch:processedItems,dir,platform,files};
+  document.getElementById('folderSaveStatus').textContent='✓ '+files.length+'개 저장 확인 · '+dir.name;
+  return savedOutput;
+}
 saveToFolderBtn.addEventListener('click', trackWork(async () => {
-  if (processedItems.length === 0) return;
-  if (!window.showDirectoryPicker) {
-    alert('이 브라우저는 폴더 직접 저장을 지원하지 않습니다. Chrome 또는 Edge를 사용하거나 ZIP 다운로드를 이용해 주세요.');
-    return;
-  }
-
+  if(processing||pendingWork>1||!processedItems.length)return;
+  saveToFolderBtn.disabled=true;
   try {
-    const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-    if (processedItems.some(item => item.quality?.resizeOnly)) {
-      if (dirHandle.name.toLowerCase() === 'miri') throw Error('미리캔버스 원본 보호를 위해 별도 adobe 폴더를 선택하세요.');
-      for (const item of processedItems) {
-        try {
-          await dirHandle.getFileHandle(item.name);
-          throw Error(`이미 존재하는 파일: ${item.name}. 다른 폴더를 선택하세요.`);
-        } catch (e) { if (e.name !== 'NotFoundError') throw e; }
-      }
-    }
-    saveToFolderBtn.disabled = true;
-    for (let i = 0; i < processedItems.length; i++) {
-      const item = processedItems[i];
-      saveToFolderBtn.textContent = `저장 중... (${i + 1}/${processedItems.length})`;
-      const fileHandle = await dirHandle.getFileHandle(item.name, { create: true });
-      const writable = await fileHandle.createWritable();
-      await writable.write(item.blob);
-      await writable.close();
-    }
-    saveToFolderBtn.textContent = '개별 파일 폴더 저장';
-    document.getElementById('folderSaveStatus').textContent = '✓ '+processedItems.length+'개 저장 완료 · '+dirHandle.name;
-    saveToFolderBtn.disabled = false;
-  } catch (err) {
-    if (err.name !== 'AbortError') {
-      alert(`폴더 저장 중 오류가 발생했습니다: ${err.message}`);
-    }
-    saveToFolderBtn.textContent = '개별 파일 폴더 저장';
-    saveToFolderBtn.disabled = false;
-  }
+    const saved=await saveOutputFiles(processedItems.slice(),currentPlatform,s=>saveToFolderBtn.textContent=s,false);
+    await saveMetadataCheckpoint(saved);
+  } catch(err) { if(err.name!=='AbortError')alert('폴더 저장 중 오류: '+err.message); }
+  finally {saveToFolderBtn.textContent='개별 파일 폴더 저장';saveToFolderBtn.disabled=!processedItems.length;}
 }));
 
 downloadAllBtn.addEventListener('click', trackWork(async () => {
@@ -1003,7 +1017,7 @@ function crc32(bytes) {
     <div class="stock-toolbar-end"><span id="smBridgeStatus" class="stock-connection" role="status">연결 확인 중…</span><button type="button" class="btn primary compact" id="smSendUpload" title="PNG와 메타데이터를 일러업으로 전달">일러업 전달</button></div>
   </div>
   <div class="stock-keyword-toolbar"><span class="stock-row-label">키워드 도구</span><input type="text" id="smCommon" aria-label="공통 키워드 (쉼표 구분)" placeholder="공통 키워드"><button type="button" class="btn secondary compact" id="smApply">전체 적용</button><button type="button" class="btn secondary compact" id="smPrompt" title="미입력 요소의 AI 제목·키워드 요청서를 복사합니다. ChatGPT에 붙여넣어 요청하세요.">AI 키워드 생성 요청</button><button type="button" class="btn secondary compact" id="smSheet">미리보기 ZIP</button></div>
-  <div class="stock-backup-toolbar"><span class="stock-row-label">CSV · 백업</span><button type="button" class="btn secondary compact" id="smCsvBtn">받은 CSV 채우기</button><input hidden type="file" id="smCsv" accept=".csv"><button type="button" class="btn secondary compact" id="smExport">새 CSV 저장</button><button type="button" class="btn secondary compact" id="smBackup">메타데이터 JSON 백업</button><button type="button" class="btn secondary compact" id="smZip">이미지 + JSON ZIP</button></div>
+  <div class="stock-backup-toolbar"><span class="stock-row-label">CSV · 백업</span><button type="button" class="btn secondary compact" id="smCsvBtn">받은 CSV 채우기</button><input hidden type="file" id="smCsv" accept=".csv"><button type="button" class="btn secondary compact" id="smExport">새 CSV 저장</button><button type="button" class="btn secondary compact" id="smSaveFolder">폴더에 메타 저장</button><button type="button" class="btn secondary compact" id="smBackup">메타데이터 JSON 백업</button><button type="button" class="btn secondary compact" id="smZip">이미지 + JSON ZIP</button></div>
   <p id="smStatus" class="stock-status" role="status" aria-live="polite"></p>`;
  resultsGrid.before(panel);
  const msg=(s,kind='info')=>{const el=$('smStatus');el.textContent=s;el.dataset.kind=kind;};
@@ -1056,6 +1070,39 @@ function crc32(bytes) {
  function parse(s){let rows=[],row=[],v='',quoted=false;s=s.replace(/^\uFEFF/,'');for(let i=0;i<s.length;i++){const c=s[i];if(c==='"'){if(quoted&&s[i+1]==='"'){v+='"';i++;}else quoted=!quoted;}else if(!quoted&&c===','){row.push(v);v='';}else if(!quoted&&(c==='\r'||c==='\n')){if(c==='\r'&&s[i+1]==='\n')i++;row.push(v);rows.push(row);row=[];v='';}else v+=c;}if(quoted)throw Error('CSV 따옴표 오류');if(row.length||v){row.push(v);rows.push(row);}return rows;}
  const encode=rows=>rows.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n';
  function match(name,m){const n=String(name).trim(),key=slot(m);if(Object.prototype.hasOwnProperty.call(library,n)&&library[n][key])return library[n][key];if(/\.(png|svg|jpe?g|webp)$/i.test(n))return null;const candidates=Object.keys(library).filter(k=>base(k)===n&&library[k][key]);return candidates.length===1?library[candidates[0]][key]:null;}
+ saveMetadataCheckpoint=async(saved,lang=language(saved.platform),snapshot=null)=>{
+  const m=saved.platform,subset=Object.create(null),rows=[m==='miri'?['fileName','uniqueId','elementName','keywords','tier','contentType']:['Filename','Title','Keywords','Category','Releases']];
+  let ready=0;
+  for(const [n,{item:i}] of saved.files.entries()){
+    const v=snapshot?.[n]||get(i.name,m,lang);
+    subset[i.name]={[slot(m,lang)]:{title:v.title,keywords:[...v.keywords]}};
+    if(validate(v,m,lang))continue;
+    ready++;
+    rows.push(m==='miri'?[base(i.name),'',v.title,v.keywords.join(','),'Premium','PNG element']:[i.name,v.title,v.keywords.join(','),'','']);
+  }
+  const fingerprint=(await folderHash(new Blob([JSON.stringify(saved.files.map(f=>[f.item.name,f.hash]))]))).slice(0,12);
+  const stem='illuyo_'+m+'_'+lang+'_'+fingerprint, jsonName=stem+'.json', csvName=stem+'.csv';
+  const prior=await existingFile(saved.dir,jsonName);
+  if(prior){let priorData;try{priorData=JSON.parse(await prior.text());}catch(e){}if(priorData?.illuyo?.batch!==fingerprint||priorData?.illuyo?.platform!==m||priorData?.illuyo?.language!==lang)throw Error('기존 메타데이터 파일을 보호합니다: '+jsonName);}
+  const oldCsv=await existingFile(saved.dir,csvName);
+  if(oldCsv&&!prior)throw Error('기존 CSV 보호: '+csvName);
+  const complete=ready===saved.files.length&&saved.files.every(f=>f.item.format==='png');
+  const record={version:1,library:subset,illuyo:{batch:fingerprint,platform:m,language:lang,ready,total:saved.files.length,files:saved.files.map(f=>({name:f.item.name,sha256:f.hash})),csv:complete?csvName:null}};
+  // A partial checkpoint remains usable via JSON import; don't create misleading partial upload CSVs.
+  await writeFolderFile(saved.dir,jsonName,JSON.stringify(record,null,2));
+  if(complete)await writeFolderFile(saved.dir,csvName,encode(rows));
+  document.getElementById('folderSaveStatus').textContent='✓ '+saved.files.length+'개 PNG · 메타 '+ready+'/'+saved.files.length+' · '+saved.dir.name+(complete?' · CSV 저장':' · JSON 저장');
+  return {ready,complete};
+ };
+ $('smSaveFolder').onclick=trackWork(async()=>{
+  if(processing||pendingWork>1)return msg('진행 중인 작업을 먼저 마쳐 주세요.');
+  $('smSaveFolder').disabled=true;
+  try{
+    const m=mode(),lang=language(m),saved=await saveOutputFiles(processedItems.slice(),m,s=>msg(s,'busy'));
+    const result=await saveMetadataCheckpoint(saved,lang);
+    msg(saved.dir.name+' 폴더 · 메타 '+result.ready+'/'+saved.files.length+'개 저장'+(result.complete?' · CSV 완료':' · JSON 중간 저장'),'ok');
+  }catch(e){if(e.name!=='AbortError')msg(e.message,'error');}finally{$('smSaveFolder').disabled=false;}
+ });
  $('smCsv').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;const s=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()),rows=parse(s),h=rows[0]||[],m=h.includes('elementName')?'miri':'adobe',fi=h.indexOf(m==='miri'?'fileName':'Filename'),ti=h.indexOf(m==='miri'?'elementName':'Title'),ki=h.indexOf(m==='miri'?'keywords':'Keywords');if([fi,ti,ki].some(i=>i<0))throw Error('플랫폼 CSV 헤더를 확인하세요.');let count=0,miss=[];for(const r of rows.slice(1)){if(!r[fi])continue;const v=match(r[fi],m);if(!v||validate(v,m)){miss.push(r[fi]);continue;}r[ti]=v.title;r[ki]=v.keywords.join(',');count++;}if(!count)throw Error('유효한 파일명 매칭 없음');download(encode(rows),f.name.replace(/\.csv$/i,'')+'_updated_UTF8.csv','text/csv;charset=utf-8');msg(count+'개 업데이트 · 미매칭/미완성 '+miss.length+'개'+(miss.length?' ('+miss.slice(0,10).join(', ')+')':'')+' · 기존 ID 및 기타 열 유지');}catch(err){msg(err.message,'error');}finally{e.target.value='';}};
  $('smExport').onclick=()=>{try{const m=mode(),rows=[m==='miri'?['fileName','uniqueId','elementName','keywords','tier','contentType']:['Filename','Title','Keywords','Category','Releases']];if(!processedItems.length)throw Error('먼저 이미지를 분리하세요.');for(const i of processedItems){const v=get(i.name,m),err=validate(v,m);if(err)throw Error(i.name+': '+err);if(m==='miri'&&i.format!=='png')throw Error('미리캔버스 신규 CSV는 PNG만 지원합니다.');rows.push(m==='miri'?[base(i.name),'',v.title,v.keywords.join(','),'Premium','PNG element']:[i.name,v.title,v.keywords.join(','),'','']);}download(encode(rows),m==='miri'?'MiriCanvas_metadata_UTF8.csv':'AdobeStock_metadata_'+language(m).toUpperCase()+'_UTF8.csv','text/csv;charset=utf-8');msg('CSV 저장 완료 · UTF-8 BOM 없음');}catch(e){msg(e.message);}};
  $('smZip').onclick=async()=>{try{if(!processedItems.length)throw Error('먼저 이미지를 분리하세요.');const z=new JSZip(),subset=Object.create(null);for(const i of processedItems){z.file(i.name,i.blob);if(library[i.name])subset[i.name]=library[i.name];}z.file('illust_metadata_library.json',JSON.stringify({version:1,library:subset},null,2));download(await z.generateAsync({type:'blob'}),'stock_elements.zip');msg('이미지 + 메타데이터 JSON 다운로드 완료');}catch(e){msg(e.message);}};
@@ -1068,7 +1115,6 @@ function crc32(bytes) {
   try{runtime.sendMessage(bridgeId,msg,r=>{if(runtime.lastError){reject(Error('업로더 연결 실패: 같은 Chrome 프로필의 확장 설치 상태를 확인하세요.'));return;}if(!r?.ok)reject(Error(r?.error||'업로더 응답 없음'));else resolve(r);});}catch(e){reject(e);}
  });
  bridgeSend({type:'ping'}).then(()=>{const e=$('smBridgeStatus');e.textContent='● 연결됨';e.dataset.connected='true';e.title='일러업 연결됨';},()=>{const e=$('smBridgeStatus');e.textContent='● 미연결';e.dataset.connected='false';e.title='Chrome 일러업 확장 설치 상태 확인';});
- const bytesHex=a=>Array.from(new Uint8Array(a)).map(x=>x.toString(16).padStart(2,'0')).join('');
  const base64Chunk=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
  function uploadName(original,sha256,platform){
    let stem=base(original).normalize('NFKC').replace(/[^\p{L}\p{N} _.-]+/gu,' ').replace(/\.{2,}/g,' ').trim().replace(/^\.+/,'').trim();
@@ -1089,20 +1135,23 @@ function crc32(bytes) {
     if(m==='adobe'&&(w*h<5000000||w*h>100000000||short<1600||i.blob.size>45000000))throw Error(i.name+': Adobe 출력 규격 미충족');
     if(m==='miri'&&(short<700||long>9800||i.dpi<120||i.blob.size>50*1024*1024))throw Error(i.name+': 미리캔버스 출력 규격 미충족');
    }
+   const saved=await saveOutputFiles(items,m,s=>msg(s,'busy'));
+   if(items.some((i,n)=>JSON.stringify(get(i.name,m,lang))!==JSON.stringify(metadata[n])))throw Error('메타데이터가 변경되었습니다. 일러업 전달을 다시 눌러 주세요.');
+   const checkpoint=await saveMetadataCheckpoint(saved,lang,metadata);if(!checkpoint.complete)throw Error('메타데이터 파일 저장을 완료해 주세요.');
    const ping=await bridgeSend({type:'ping'});
    if(m==='adobe'&&lang==='ko'&&!ping.metadataLanguage)throw Error('한국어 Adobe 업로드는 일러업 0.1.1 이상이 필요해요. IceCream Pull 후 확장을 새로고침해 주세요.');
    const rows=[m==='miri'?['fileName','uniqueId','elementName','keywords','tier','contentType']:['Filename','Title','Keywords','Category','Releases']];
    const files=[],seen=new Set(),hashes=new Set();
-   for(let n=0;n<items.length;n++){const i=items[n],v=metadata[n];msg('업로드 파일 확인 중 '+(n+1)+'/'+items.length,'busy');const sha256=bytesHex(await crypto.subtle.digest('SHA-256',await i.blob.arrayBuffer())),name=uploadName(i.name,sha256,m);if(seen.has(name.toLowerCase())||hashes.has(sha256))throw Error('중복 이미지 파일: '+i.name);seen.add(name.toLowerCase());hashes.add(sha256);
+   for(let n=0;n<items.length;n++){const i=items[n],v=metadata[n];msg('업로드 파일 확인 중 '+(n+1)+'/'+items.length,'busy');const sha256=saved.files[n].hash,name=uploadName(i.name,sha256,m);if(seen.has(name.toLowerCase())||hashes.has(sha256))throw Error('중복 이미지 파일: '+i.name);seen.add(name.toLowerCase());hashes.add(sha256);
     files.push({name,sourceName:i.name,width:i.width,height:i.height,size:i.blob.size,sha256,title:v.title,keywords:v.keywords});
     rows.push(m==='miri'?[base(name),'',v.title,v.keywords.join(','),'Premium','PNG element']:[name,v.title,v.keywords.join(','),'','']);
    }
    const id=crypto.randomUUID();await bridgeSend({type:'begin',manifest:{version:1,id,platform:m,language:lang,files,csv:encode(rows)}});const chunk=512*1024;
    for(let n=0;n<items.length;n++){const i=items[n];msg('일러업 전달 중 '+(n+1)+'/'+items.length+' · '+i.name,'busy');
-    for(let offset=0;offset<i.blob.size;offset+=chunk){const data=new Uint8Array(await i.blob.slice(offset,offset+chunk).arrayBuffer());await bridgeSend({type:'part',id,index:n,offset,base64:base64Chunk(data)});}
+    const file=saved.files[n].file;for(let offset=0;offset<file.size;offset+=chunk){const data=new Uint8Array(await file.slice(offset,offset+chunk).arrayBuffer());await bridgeSend({type:'part',id,index:n,offset,base64:base64Chunk(data)});}
    }
    await bridgeSend({type:'complete',id});msg('일러업 전달 완료 · 새 창에서 파일과 계정을 확인하세요.','ok');
-  }catch(e){msg(e.message,'error');}finally{$('smSendUpload').disabled=false;syncLanguage();}
+  }catch(e){if(e.name!=='AbortError')msg(e.message,'error');else msg('폴더 선택 취소 · 전달하지 않았어요.');}finally{$('smSendUpload').disabled=false;syncLanguage();}
  };
  for(const id of ['smSheet','smZip','smPrompt','smSendUpload']) $(id).onclick=trackWork($(id).onclick);
  for(const id of ['smImport','smCsv']) $(id).onchange=trackWork($(id).onchange);

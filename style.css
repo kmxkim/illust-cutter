@@ -605,3 +605,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--primary);outl
 .element-settings .checkbox-row {margin-top:10px;font-size:12px;}
 .item-filename {min-width:0;overflow-wrap:anywhere;}
 .spec-badge {flex-shrink:0;}
+
+/* Clear work is visually distinct from conversion, save, and background controls. */
+#clearWorkBtn.cache-clear-btn{margin-left:5px;background:#fff0ed;border:1px solid #b94b3e;color:#a3322b;font-weight:700;box-shadow:0 0 0 1px #b94b3e22}
+#clearWorkBtn.cache-clear-btn:hover{background:#ffe0da;color:#84231d;border-color:#a3322b}

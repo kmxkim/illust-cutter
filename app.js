@@ -34,6 +34,11 @@ let sourceImages = []; // { img, baseName }
 let processedItems = []; // { name, format, blob, url, width, height, sizeBytes, dpi, platform }
 let currentBgClass = 'bg-dark';
 let currentPlatform = 'miri';
+let inputMode = 'sheet';
+let sourceMode = 'sheet';
+let processing = false;
+const sheetEmptyMarkup = emptyState.innerHTML;
+const clarityCheck = document.getElementById('clarityCheck');
 
 const PLATFORM_CONFIG = {
   miri: {
@@ -53,7 +58,7 @@ const PLATFORM_CONFIG = {
   adobe: {
     title: '3. Adobe Stock 업스케일 출력',
     pngLabel: 'PNG (300dpi · Adobe Stock 권장)',
-    sizeLabel: '업스케일 해상도 (크롭 후 최소 4MP 보장)',
+    sizeLabel: '출력 해상도 (4MP 이상)',
     dpi: 300,
     pills: ['최소 4MP (400만 화소)+', '투명 PNG · 300dpi', '45MB 이하'],
     sizes: [
@@ -65,7 +70,8 @@ const PLATFORM_CONFIG = {
   },
 };
 
-function applyPlatformMode(platform) {
+function applyPlatformMode(platform, reprocess = true) {
+  if (processing) return;
   currentPlatform = platform === 'adobe' ? 'adobe' : 'miri';
   const cfg = PLATFORM_CONFIG[currentPlatform];
 
@@ -95,14 +101,61 @@ function applyPlatformMode(platform) {
     smPlatform.dispatchEvent(new Event('change'));
   }
 
-  if (sourceImages.length > 0) {
-    processAll();
+  if (inputMode === 'element') {
+    outputFormatSelect.value = 'png';
+    outputFormatSelect.options[0].textContent = 'PNG (투명 · sRGB)';
+    outputFormatSelect.disabled = true;
+    outputSectionTitle.textContent = currentPlatform === 'adobe' ? '2. Adobe Stock 규격 출력' : '2. 미리캔버스 규격 출력';
+    targetSizeGroup.classList.remove('hidden');
+    svgColorsGroup.classList.add('hidden');
+    targetSizeLabel.textContent = currentPlatform === 'adobe' ? '출력 해상도 (짧은 변 1,600px · 4MP 이상)' : '출력 짧은 변';
+    if (currentPlatform === 'adobe') {
+      targetSizeSelect.options[0].textContent = '4.2MP · 짧은 변 1,600px (필요한 경우만 확대)';
+      specPills.innerHTML = '<span class="pill ok">4MP 이상</span><span class="pill ok">짧은 변 1,600px+</span><span class="pill ok">투명 PNG · sRGB</span><span class="pill ok">45MB 이하</span>';
+    }
   }
+  if (reprocess && sourceImages.length > 0 && sourceMode === inputMode) processAll();
 }
 
 document.querySelectorAll('.platform-tab').forEach((tab) => {
   tab.addEventListener('click', () => applyPlatformMode(tab.dataset.platform));
 });
+
+function setInputMode(mode) {
+  if (processing || mode === inputMode) return;
+  inputMode = mode === 'element' ? 'element' : 'sheet';
+  const isElement = inputMode === 'element';
+  document.querySelectorAll('.input-mode').forEach(btn => {
+    const active = btn.dataset.inputMode === inputMode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  document.getElementById('splitSettings').classList.toggle('hidden', isElement);
+  document.querySelectorAll('.sheet-only').forEach(el => el.classList.toggle('hidden', isElement));
+  document.getElementById('elementSettings').classList.toggle('hidden', !isElement);
+  document.getElementById('inputModeHint').textContent = isElement
+    ? '이미 분리한 투명 PNG를 1파일 → 1파일 규격 변환합니다.'
+    : '원본 이미지 세트를 낱개 요소로 분리합니다.';
+  document.getElementById('dropTitle').textContent = isElement
+    ? '분리 완료 PNG 선택 (다중 선택)' : '3×3 이미지 파일 선택 (다중 선택 가능)';
+  document.getElementById('previewTitle').textContent = isElement ? '규격 변환 결과 미리보기' : '분리된 단일 요소 미리보기';
+  emptyState.innerHTML = isElement
+    ? '<div class="empty-icon">🖼️</div><h3>분리한 PNG를 그대로 다른 규격으로 변환</h3><ul><li>한 파일당 한 요소, 원본 비율과 투명 배경 유지</li><li>부족한 해상도만 확대, 고품질 리샘플링</li><li>Adobe 규격에 맞는 파일명 및 내보내기</li></ul>'
+    : sheetEmptyMarkup;
+  fileInput.accept = isElement ? 'image/png' : 'image/png,image/jpeg,image/webp';
+  processBtn.textContent = isElement ? '낱개 PNG 규격 변환' : '요소 분리 및 규격 변환';
+  outputFormatSelect.disabled = isElement;
+  if (isElement) {
+    outputFormatSelect.value = 'png';
+    applyPlatformMode('adobe', false);
+  } else applyPlatformMode(currentPlatform, false);
+  processBtn.disabled = sourceImages.length === 0 || sourceMode !== inputMode;
+  if (sourceMode !== inputMode || !sourceImages.length) {
+    sourceInfo.classList.add('hidden');
+    statusText.textContent = isElement ? '분리 완료 PNG 또는 miri 폴더를 선택하세요. 기존 결과는 새 파일 선택 전까지 유지됩니다.' : '그리드 원본 이미지를 선택하세요.';
+  } else sourceInfo.classList.remove('hidden');
+}
+document.querySelectorAll('.input-mode').forEach(btn => btn.addEventListener('click', () => setInputMode(btn.dataset.inputMode)));
 
 // Range UI bindings
 toleranceRange.addEventListener('input', () => {
@@ -165,6 +218,12 @@ fileInput.addEventListener('change', (e) => {
 });
 
 folderInput.addEventListener('change', async (e) => {
+  if (processing) return;
+  if (inputMode === 'element') {
+    const files = Array.from(e.target.files || []).filter(f => f.webkitRelativePath.split('/').length <= 2);
+    e.target.value = '';
+    return loadImageFiles(files);
+  }
   const files = Array.from(e.target.files || [])
     .filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -180,7 +239,7 @@ folderInput.addEventListener('change', async (e) => {
     const img = await readFileAsImage(file);
     loaded.push({ img, baseName: file.name.replace(/\.[^.]+$/, '') });
   }
-  sourceImages = loaded;
+  sourceImages = loaded; sourceMode = 'sheet';
   sourceInfo.classList.remove('hidden');
   sourceInfo.textContent = `폴더 배치: ${files.length}개 이미지 로드됨`;
   processBtn.disabled = false;
@@ -202,6 +261,19 @@ function readFileAsImage(file) {
 }
 
 async function loadImageFiles(fileList) {
+  if (processing) return;
+  if (inputMode === 'element') {
+    const pngs = Array.from(fileList).filter(f => /\.png$/i.test(f.name))
+      .sort((a,b) => a.name.localeCompare(b.name, undefined, {numeric:true}));
+    if (!pngs.length) { alert('이미 분리한 PNG 파일을 선택하세요.'); return; }
+    sourceImages = pngs.map(file => ({file,baseName:file.name.replace(/\.png$/i,'')}));
+    sourceMode = 'element';
+    sourceInfo.classList.remove('hidden');
+    sourceInfo.textContent = `낱개 PNG: ${pngs.length}개 · 분할 및 배경 제거 생략`;
+    processBtn.disabled = false;
+    return processAll();
+  }
+  sourceMode = 'sheet';
   const files = Array.from(fileList)
     .filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -235,8 +307,10 @@ async function loadImageFiles(fileList) {
 processBtn.addEventListener('click', processAll);
 
 async function processAll() {
-  if (sourceImages.length === 0) return;
+  if (sourceImages.length === 0 || sourceMode !== inputMode || processing) return;
   if (processBtn.disabled) return;
+  if (inputMode === 'element') return processExistingElements();
+  processing = true;
 
   // Revoke old URLs
   processedItems.forEach((item) => URL.revokeObjectURL(item.url));
@@ -302,11 +376,13 @@ async function processAll() {
     console.error(err);
     statusText.textContent = '처리 중 오류: ' + err.message;
     renderResults();
+    processing = false;
     processBtn.disabled = false;
     saveToFolderBtn.disabled = downloadAllBtn.disabled = processedItems.length === 0;
     return;
   }
   renderResults();
+  processing = false;
   processBtn.disabled = false;
   saveToFolderBtn.disabled = processedItems.length === 0;
   downloadAllBtn.disabled = processedItems.length === 0;
@@ -315,6 +391,111 @@ async function processAll() {
   statusText.textContent = `총 ${processedItems.length}개의 단일 ${outputFormat.toUpperCase()} 요소가 준비되었습니다.` + (review ? ` 정밀 검수 권장 ${review}개.` : '');
 }
 
+// Resize existing transparent PNGs without segmentation, trimming, masking or padding.
+function existingOutputDimensions(w,h,platform,target) {
+  let scale=1;
+  if(platform==='adobe'){
+    const targetMP=target.startsWith('mp:') ? Math.max(4,Number(target.slice(3))) : 4.2;
+    scale=Math.max(1,1600/Math.min(w,h),Math.sqrt(targetMP*1000000/(w*h)));
+    if(target.startsWith('long:'))scale=Math.max(scale,Number(target.slice(5))/Math.max(w,h));
+  } else if(target!=='original') scale=Math.max(1,Number(target)/Math.min(w,h));
+  const width=Math.ceil(w*scale),height=Math.ceil(h*scale);
+  if(width*height>100000000 || Math.max(width,height)>10000 || (platform==='miri'&&Math.max(width,height)>9800))
+    throw Error('해상도 상한을 초과합니다. 원본 비율과 투명도를 유지하려면 더 작은 규격을 선택하세요.');
+  return {width,height};
+}
+function existingOutputName(fileName,platform,used) {
+  const stem=fileName.replace(/\.png$/i,'');
+  const chars=Array.from(stem), limit=platform==='adobe'?26:200;
+  const suffix=stem.match(/_\d+$/)?.[0]||'';
+  let head=suffix?stem.slice(0,-suffix.length):stem;
+  const shorten=(s,n)=>{
+    const part=Array.from(s).slice(0,n).join('').trimEnd();
+    if(part.length<s.length && s[part.length] && !/\s/.test(s[part.length])){
+      const clean=part.replace(/\s+[^\s]+$/,'').trimEnd();
+      if(clean.length>=Math.min(10,n))return clean;
+    }
+    return part;
+  };
+  let name=(chars.length>limit ? shorten(head,Math.max(1,limit-Array.from(suffix).length))+suffix : stem)+'.png';
+  for(let i=2;used.has(name.normalize('NFC').toLowerCase());i++){
+    const extra='_'+i;
+    name=shorten(head,Math.max(1,limit-suffix.length-extra.length))+suffix+extra+'.png';
+  }
+  used.add(name.normalize('NFC').toLowerCase());
+  return name;
+}
+function sharpenOpaqueCenter(ctx,w,h) {
+  // Weak, bounded local contrast. Never alter alpha or pixels adjacent to transparency.
+  const img=ctx.getImageData(0,0,w,h),d=img.data,orig=new Uint8ClampedArray(d);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+    const p=(y*w+x)*4;
+    if(orig[p+3]!==255||orig[p-1]!==255||orig[p+7]!==255||orig[p-w*4+3]!==255||orig[p+w*4+3]!==255)continue;
+    for(let c=0;c<3;c++){
+      const v=orig[p+c],avg=(orig[p-4+c]+orig[p+4+c]+orig[p-w*4+c]+orig[p+w*4+c])/4;
+      const diff=v-avg;
+      if(Math.abs(diff)>=3)d[p+c]=v+Math.max(-8,Math.min(8,diff*.22));
+    }
+  }
+  ctx.putImageData(img,0,0);
+}
+// Standard sRGB chunk. The canvas decodes input color profiles into sRGB.
+async function markPngSrgb(blob) {
+  const data=new Uint8Array(await blob.arrayBuffer()),view=new DataView(data.buffer);
+  const chunk=new Uint8Array(13),cv=new DataView(chunk.buffer);
+  cv.setUint32(0,1);chunk.set([115,82,71,66],4);chunk[8]=0;cv.setUint32(9,crc32(chunk.subarray(4,9)));
+  const parts=[data.subarray(0,8)];
+  for(let p=8;p+12<=data.length;){
+    const count=view.getUint32(p),end=p+count+12;
+    if(end>data.length)throw Error('잘못된 PNG 파일');
+    const type=String.fromCharCode(...data.subarray(p+4,p+8));
+    if(!['sRGB','iCCP','gAMA','cHRM'].includes(type))parts.push(data.subarray(p,end));
+    if(type==='IHDR')parts.push(chunk);
+    p=end;
+  }
+  return new Blob(parts,{type:'image/png'});
+}
+async function convertExistingPng(file,platform,target,clarity,name) {
+  const img=await createImageBitmap(file);
+  const w=img.width,h=img.height;
+  const canvas=document.createElement('canvas');
+  try{
+    const {width,height}=existingOutputDimensions(w,h,platform,target);
+    canvas.width=width;canvas.height=height;
+    const ctx=canvas.getContext('2d',{alpha:true,colorSpace:'srgb',willReadFrequently:true});
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    ctx.drawImage(img,0,0,width,height);
+    if(clarity)sharpenOpaqueCenter(ctx,width,height);
+    const pixels=ctx.getImageData(0,0,width,height).data;
+    let transparent=false,visible=false;
+    for(let i=3;i<pixels.length;i+=4){if(pixels[i]===0)transparent=true;if(pixels[i]>0)visible=true;if(transparent&&visible)break;}
+    if(!visible)throw Error('완전 투명한 이미지');
+    const raw=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG 저장 실패')),'image/png'));
+    const blob=await markPngSrgb(await injectPngDpi(raw,PLATFORM_CONFIG[platform].dpi));
+    return {name,sourceName:file.name,format:'png',blob,url:URL.createObjectURL(blob),width,height,sizeBytes:blob.size,dpi:await readPngDpi(blob),platform,
+      quality:{resizeOnly:true,originalW:w,originalH:h,upscaled:width>w||height>h,transparent,clarity,minSide:platform==='adobe'?1600:target==='original'?700:Math.max(700,Number(target))}};
+  }finally{img.close();canvas.width=canvas.height=0;}
+}
+async function processExistingElements(){
+  processing=true;processBtn.disabled=true;saveToFolderBtn.disabled=downloadAllBtn.disabled=true;
+  const platform=currentPlatform,target=targetSizeSelect.value,clarity=clarityCheck.checked;
+  processedItems.forEach(i=>URL.revokeObjectURL(i.url));processedItems=[];
+  const used=new Set(),errors=[];
+  for(let i=0;i<sourceImages.length;i++){
+    const file=sourceImages[i].file;
+    statusText.textContent=`[${i+1}/${sourceImages.length}] ${file.name} 규격 변환 중…`;
+    try{processedItems.push(await convertExistingPng(file,platform,target,clarity,existingOutputName(file.name,platform,used)));}
+    catch(err){errors.push(file.name+': '+err.message);}
+  }
+  renderResults();
+  processing=false;processBtn.disabled=false;
+  saveToFolderBtn.disabled=downloadAllBtn.disabled=!processedItems.length;
+  downloadAllBtn.textContent=`전체 ZIP 다운로드 (${processedItems.length}개)`;
+  const up=processedItems.filter(i=>i.quality.upscaled).length;
+  const warnings=resultsGrid.querySelectorAll('.spec-badge.warn').length;
+  statusText.textContent=`완료 ${processedItems.length}/${sourceImages.length}개 · 확대 ${up}개 · 원본 크기 유지 ${processedItems.length-up}개`+
+    (warnings?` · 규격 검수 ${warnings}개`:'')+(errors.length?` · 실패 ${errors.length}개: ${errors.join(' / ')}`:'');
+}
 function findSmartGridCuts(img, cols, rows, tolerance) {
   const w = img.width;
   const h = img.height;
@@ -556,14 +737,14 @@ function renderResults() {
     const isSpecOk = isSvg
       ? item.sizeBytes <= 150 * 1024 && longSide <= 6000
       : isAdobe
-        ? mp >= 4.0 && mp <= 100.0 && item.sizeBytes <= 45 * 1024 * 1024
+        ? mp >= 4.0 && mp <= 100.0 && item.sizeBytes <= 45000000 && shortSide >= (item.quality?.minSide || 1) && item.quality?.transparent
         : shortSide >= (item.quality?.minSide || 700) && longSide <= 9800 && item.sizeBytes <= 50 * 1024 * 1024 && item.dpi >= 120 && item.quality?.transparent;
     const badgeText = isSpecOk
       ? (isAdobe && !isSvg ? `${mp.toFixed(1)} MP · 규격 충족` : '규격 충족')
       : isSvg
         ? '150KB 초과'
         : isAdobe
-          ? `4MP 미만 (${mp.toFixed(1)} MP)`
+          ? !item.quality?.transparent ? '투명도 확인' : shortSide < (item.quality?.minSide || 1) ? '짧은 변 부족' : mp < 4 ? `4MP 미만 (${mp.toFixed(1)} MP)` : '규격 확인'
           : shortSide < (item.quality?.minSide || 700) ? '짧은 변 부족' : item.dpi < 120 ? 'DPI 부족' : !item.quality?.transparent ? '투명도 확인' : '규격 확인';
     const sizeKB = (item.sizeBytes / 1024).toFixed(1);
     const dpiLabel = item.dpi || 0;
@@ -591,6 +772,12 @@ function renderResults() {
     card.querySelector('.item-filename').textContent = item.name;
     card.querySelector('img').alt = item.name;
     const notes = [];
+    if (item.quality?.resizeOnly) {
+      notes.push(`원본 ${item.quality.originalW}×${item.quality.originalH}px · ${item.quality.upscaled ? '필요 해상도 확대' : '원본 크기 유지'}`);
+      if (item.sourceName !== item.name) notes.push('원본 파일명: ' + item.sourceName);
+      if (item.quality.clarity) notes.push('미세 선명도 보정');
+      if (!item.quality.transparent) notes.push('⚠ 투명 배경 없음');
+    }
     if (item.quality?.cutlines) notes.push('칼선 제거 완료');
     if (item.quality?.touchesEdge) notes.push('⚠ 원본 분할 경계 확인');
     if (item.quality?.ambiguous) notes.push('⚠ 보존된 흰 영역 ' + item.quality.ambiguous + '개 확인');
@@ -617,6 +804,15 @@ saveToFolderBtn.addEventListener('click', async () => {
 
   try {
     const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    if (processedItems.some(item => item.quality?.resizeOnly)) {
+      if (dirHandle.name.toLowerCase() === 'miri') throw Error('미리캔버스 원본 보호를 위해 별도 adobe 폴더를 선택하세요.');
+      for (const item of processedItems) {
+        try {
+          await dirHandle.getFileHandle(item.name);
+          throw Error(`이미 존재하는 파일: ${item.name}. 다른 폴더를 선택하세요.`);
+        } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      }
+    }
     saveToFolderBtn.disabled = true;
     for (let i = 0; i < processedItems.length; i++) {
       const item = processedItems[i];
@@ -654,7 +850,9 @@ downloadAllBtn.addEventListener('click', async () => {
   const url = URL.createObjectURL(content);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${(prefixInput.value || 'miricanvas_elements').trim()}_png_set.zip`;
+  a.download = processedItems.some(i=>i.quality?.resizeOnly)
+    ? `${processedItems[0]?.platform || 'stock'}_converted_elements.zip`
+    : `${(prefixInput.value || 'miricanvas_elements').trim()}_png_set.zip`;
   a.click();
   URL.revokeObjectURL(url);
 
@@ -826,7 +1024,7 @@ function crc32(bytes) {
  const cap=m=>m==='miri'?25:49;
  const get=(name,m=mode())=>library[name]?.[m]||{title:'',keywords:[]};
  const put=(name,m,v)=>{if(!Object.prototype.hasOwnProperty.call(library,name))library[name]={};library[name][m]=v;};
- const validate=(v,m)=>{if(!v.title.trim()||!v.keywords.length)return '제목 또는 키워드 누락';if(v.keywords.length>cap(m))return '키워드 최대 '+cap(m)+'개 초과';if(m==='miri'&&(Array.from(v.title).length>100||!/^[\p{L}\p{N} ]+$/u.test(v.title)))return '제목 100자 이내, 특수기호 제외';return '';};
+ const validate=(v,m)=>{if(!v.title.trim()||!v.keywords.length)return '제목 또는 키워드 누락';if(v.keywords.length>cap(m))return '키워드 최대 '+cap(m)+'개 초과';if(m==='miri'&&(Array.from(v.title).length>100||!/^[\p{L}\p{N} ]+$/u.test(v.title)))return '제목 100자 이내, 특수기호 제외';if(m==='adobe'&&(Array.from(v.title).length>70||v.title.includes(',')))return '제목 70자 이내, 쉼표 제외';return '';};
  const download=(data,name,type)=>{const b=data instanceof Blob?data:new Blob([data],{type}),u=URL.createObjectURL(b),a=E('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
  const oldRender=renderResults;
  renderResults=function(){

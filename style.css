@@ -590,3 +590,14 @@ button:focus-visible {outline:2px solid var(--primary);outline-offset:2px;}
   .stock-tool-group:nth-child(n+2) {border-bottom:1px solid var(--border);}
   .stock-tool-group:last-child {border-bottom:0;}
 }
+
+/* One existing element in, one element out. */
+.input-mode-tabs {display:grid;grid-template-columns:1fr 1.4fr;gap:6px;margin-bottom:5px;}
+.input-mode.active {background:var(--primary);color:#fff;border-color:var(--primary);}
+.input-mode.active:hover:not(:disabled) {background:var(--primary-hover);color:#fff;}
+.mode-hint {margin:0 0 10px;}
+.element-settings {padding:10px;margin-bottom:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;font-size:12px;}
+.element-settings strong {display:block;margin-bottom:4px;}
+.element-settings .checkbox-row {margin-top:10px;font-size:12px;}
+.item-filename {min-width:0;overflow-wrap:anywhere;}
+.spec-badge {flex-shrink:0;}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Illust-Cutter</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%238b2635'/%3E%3Crect x='14' y='14' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Crect x='33' y='14' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='14' y='33' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='36' y='36' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Cpath d='M10 31H54M31 10V54' stroke='%23f7f3ee' stroke-width='2' stroke-dasharray='3 3' opacity='0.75'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=20261230-3" />
+  <link rel="stylesheet" href="style.css?v=20261231-1" />
   <!-- JSZip for bulk ZIP download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <!-- ImageTracerJS for bitmap to SVG vector tracing -->
@@ -46,12 +46,17 @@
       <!-- Left: Upload & Controls -->
       <aside class="sidebar">
         <section class="card">
-          <h2>1. 이미지 세트 업로드</h2>
+          <h2>1. 이미지 업로드</h2>
+          <div class="input-mode-tabs" role="group" aria-label="작업 방식">
+            <button type="button" class="btn secondary compact input-mode active" data-input-mode="sheet" aria-pressed="true">그리드 분할</button>
+            <button type="button" class="btn secondary compact input-mode" data-input-mode="element" aria-pressed="false">낱개 PNG 규격 변환</button>
+          </div>
+          <p id="inputModeHint" class="hint mode-hint">원본 이미지 세트를 낱개 요소로 분리합니다.</p>
           <label class="dropzone" id="dropzone">
             <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp" multiple hidden />
             <div class="dropzone-inner">
               <div class="icon">🖼️</div>
-              <strong>3×3 이미지 파일 선택 (다중 선택 가능)</strong>
+              <strong id="dropTitle">3×3 이미지 파일 선택 (다중 선택 가능)</strong>
               <span>또는 여러 파일을 여기에 드래그 앤 드롭</span>
             </div>
           </label>
@@ -62,7 +67,7 @@
           <div id="sourceInfo" class="source-info hidden"></div>
         </section>
 
-        <section class="card">
+        <section class="card" id="splitSettings">
           <h2>2. 분할 &amp; 배경 제거 설정</h2>
 
           <div class="control-group">
@@ -122,6 +127,12 @@
 
         <section class="card">
           <h2 id="outputSectionTitle">3. 미리캔버스 규격 출력</h2>
+          <div id="elementSettings" class="hidden element-settings">
+            <strong>투명 PNG 원본 유지</strong>
+            <p class="hint">배경·칼선·여백 재처리 없이 비율 유지. 고품질 리샘플링으로 필요한 크기만 확대합니다.</p>
+            <label class="checkbox-row"><input type="checkbox" id="clarityCheck" /> <span>미세 선명도 보정 (선택)</span></label>
+            <p class="hint">불투명한 내부 색상만 약하게 보정. 수채화에는 기본 해제를 권장합니다.</p>
+          </div>
 
           <div class="control-group">
             <label for="outputFormatSelect">출력 포맷</label>
@@ -151,7 +162,7 @@
             <p class="hint">색상 수를 줄일수록 패스가 단순해져 150KB 이하로 가벼워집니다.</p>
           </div>
 
-          <div class="control-group">
+          <div class="control-group sheet-only">
             <div class="label-row">
               <label for="paddingRange">투명 여백 (크롭 후 패딩)</label>
               <span id="paddingVal" class="val-badge">8 px</span>
@@ -160,7 +171,7 @@
             <p class="hint">기본 8 px의 투명 여백으로 잘림을 방지합니다.</p>
           </div>
 
-          <div class="control-group">
+          <div class="control-group sheet-only">
             <label for="prefixInput">파일명 접두사</label>
             <input type="text" id="prefixInput" value="element" placeholder="예: christmas_2026" />
           </div>
@@ -175,7 +186,7 @@
       <section class="preview-area">
         <div class="preview-header">
           <div>
-            <h2>분리된 단일 요소 미리보기</h2>
+            <h2 id="previewTitle">분리된 단일 요소 미리보기</h2>
             <p id="statusText">왼쪽에서 3×3 이미지를 업로드하면 자동으로 9개 요소로 분리합니다.</p>
           </div>
           <div class="bg-toggle">
@@ -202,7 +213,7 @@
     </main>
   </div>
 
-  <script src="background.js?v=20261230-3"></script>
-  <script src="app.js?v=20261230-3"></script>
+  <script src="background.js?v=20261231-1"></script>
+  <script src="app.js?v=20261231-1"></script>
 </body>
 </html>

@@ -992,32 +992,23 @@ function crc32(bytes) {
  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
  const panel=E('section');panel.className='card stock-panel';
  panel.innerHTML=`
-  <div class="stock-heading">
-    <h2>제목 · 키워드</h2><span id="smProgress" class="stock-count">0 / 0 완료</span>
-  </div>
   <select hidden id="smPlatform"><option value="miri">미리캔버스</option><option value="adobe">Adobe Stock</option></select>
-  <div class="stock-step">
-    <div class="stock-step-copy"><span class="stock-step-num">1</span><div><h3>메타데이터 준비</h3><p>ChatGPT에게 현재 화면의 요소별 제목·키워드를 요청한 뒤 JSON을 불러오세요.</p></div></div>
-    <div class="stock-meta-row">
-      <label class="stock-language"><span id="smPlatformLabel">미리캔버스 · 언어</span><select id="smLanguage" aria-label="제목 및 키워드 언어"><option value="ko">한국어</option><option value="en">English</option></select></label>
-      <button type="button" class="btn secondary compact" id="smImportBtn">제목·키워드 JSON 불러오기</button>
-      <input hidden type="file" id="smImport" accept=".json">
-      <button type="button" class="btn secondary compact" id="smReuse" hidden>기존 한글 메타데이터 가져오기</button>
-    </div>
-    <details class="stock-extra" id="smHelp"><summary>키워드 작성 도구 (선택)</summary>
-      <p>각 요소를 직접 편집하거나, 외부 AI에 전달할 자료가 필요할 때 사용하세요.</p>
-      <div class="stock-inline"><input type="text" id="smCommon" aria-label="공통 키워드 (쉼표 구분)" placeholder="공통 키워드 (쉼표 구분)"><button type="button" class="btn secondary compact" id="smApply">전체 적용</button></div>
-      <div class="stock-actions"><button type="button" class="btn secondary compact" id="smPrompt">AI 작성 지침 복사</button><button type="button" class="btn secondary compact" id="smSheet">AI용 작은 미리보기 ZIP</button></div>
+  <div class="stock-toolbar">
+    <h2>제목·키워드</h2><span id="smProgress" class="stock-count" title="제목·키워드 입력 완료 / 전체">0 / 0</span>
+    <label class="stock-language"><span id="smPlatformLabel" class="stock-sr-only">미리캔버스 · 언어</span><select id="smLanguage" aria-label="제목 및 키워드 언어"><option value="ko">한국어</option><option value="en">English</option></select></label>
+    <button type="button" class="btn secondary compact" id="smImportBtn" title="ChatGPT가 작성한 제목·키워드 JSON 불러오기">JSON 불러오기</button>
+    <input hidden type="file" id="smImport" accept=".json">
+    <button type="button" class="btn secondary compact" id="smReuse" title="같은 원본 파일의 기존 미리캔버스 한국어 메타데이터 가져오기" hidden>한글 재사용</button>
+    <details class="stock-tools-menu" id="smHelp">
+      <summary>도구</summary>
+      <div class="stock-menu-content">
+        <div class="stock-keyword-toolbar"><input type="text" id="smCommon" aria-label="공통 키워드 (쉼표 구분)" placeholder="공통 키워드"><button type="button" class="btn secondary compact" id="smApply">전체 적용</button><button type="button" class="btn secondary compact" id="smPrompt">지침 복사</button><button type="button" class="btn secondary compact" id="smSheet">미리보기 ZIP</button></div>
+        <h3>CSV · 백업</h3><div class="stock-actions"><button type="button" class="btn secondary compact" id="smCsvBtn">받은 CSV 채우기</button><input hidden type="file" id="smCsv" accept=".csv"><button type="button" class="btn secondary compact" id="smExport">새 CSV 저장</button><button type="button" class="btn secondary compact" id="smBackup">메타데이터 JSON 백업</button><button type="button" class="btn secondary compact" id="smZip">이미지 + JSON ZIP</button></div>
+      </div>
     </details>
+    <div class="stock-toolbar-end"><span id="smBridgeStatus" class="stock-connection" role="status">연결 확인 중…</span><button type="button" class="btn primary compact" id="smSendUpload" title="PNG와 메타데이터를 일러업으로 전달">일러업 전달</button></div>
   </div>
-  <div class="stock-step stock-upload-step">
-    <div class="stock-step-copy"><span class="stock-step-num">2</span><div><h3>일러업으로 업로드 준비</h3><p>PNG와 메타데이터를 함께 전달하고 대상 계정과 실제 파일 등록은 일러업에서 확인하세요.</p></div></div>
-    <div class="stock-upload-row"><button type="button" class="btn primary" id="smSendUpload">일러업으로 전달</button><span id="smBridgeStatus" class="stock-connection" role="status">연결 확인 중…</span></div>
-    <p id="smStatus" class="stock-status" role="status" aria-live="polite"></p>
-  </div>
-  <details class="stock-extra stock-advanced"><summary>CSV · 백업 (수동 작업)</summary>
-    <div class="stock-actions"><button type="button" class="btn secondary compact" id="smCsvBtn">받은 CSV에 메타데이터 채우기</button><input hidden type="file" id="smCsv" accept=".csv"><button type="button" class="btn secondary compact" id="smExport">새 CSV 저장</button><button type="button" class="btn secondary compact" id="smBackup">메타데이터 JSON 백업</button><button type="button" class="btn secondary compact" id="smZip">이미지 + JSON ZIP</button></div>
-  </details>`;
+  <p id="smStatus" class="stock-status" role="status" aria-live="polite"></p>`;
  resultsGrid.before(panel);
  const msg=(s,kind='info')=>{const el=$('smStatus');el.textContent=s;el.dataset.kind=kind;};
  $('smImportBtn').onclick=()=>$('smImport').click();
@@ -1030,7 +1021,7 @@ function crc32(bytes) {
  const get=(name,m=mode(),lang=language(m))=>library[name]?.[slot(m,lang)]||{title:'',keywords:[]};
  const put=(name,m,v,lang=language(m))=>{if(!Object.prototype.hasOwnProperty.call(library,name))library[name]={};library[name][slot(m,lang)]=v;};
  const validate=(v,m,lang=language(m))=>{if(!v.title.trim()||!v.keywords.length)return '제목 또는 키워드 누락';if(v.keywords.length>cap(m))return '키워드 최대 '+cap(m)+'개 초과';if(v.keywords.some(k=>k.length>50||/[,\r\n]/.test(k)))return '키워드 길이 또는 쉼표 확인';if(m==='miri'&&(Array.from(v.title).length>100||!/^[\p{L}\p{N} ]+$/u.test(v.title)))return '제목 100자 이내, 특수기호 제외';if(m==='adobe'&&(Array.from(v.title).length>70||/[,\r\n]/.test(v.title)))return '제목 70자 이내, 쉼표 제외';if(m==='adobe'&&lang==='en'&&/[가-힣]/.test(v.title+' '+v.keywords.join(' ')))return '영어 선택 상태 · 한국어 메타데이터 확인';if(m==='adobe'&&lang==='ko'&&!/[가-힣]/.test(v.title))return '한국어 선택 상태 · 제목 언어 확인';return '';};
- const progress=()=>{const n=processedItems.length,ready=processedItems.filter(i=>!validate(get(i.name),mode())).length;const el=$('smProgress');el.textContent=ready+' / '+n+'개 메타데이터 완료';el.dataset.ready=String(n>0&&ready===n);return {ready,n};};
+ const progress=()=>{const n=processedItems.length,ready=processedItems.filter(i=>!validate(get(i.name),mode())).length;const el=$('smProgress');el.textContent=ready+'/'+n+'개';el.setAttribute('aria-label',ready+' / '+n+'개 메타데이터 완료');el.dataset.ready=String(n>0&&ready===n);return {ready,n};};
  const syncLanguage=()=>{const m=mode(),l=$('smLanguage');l.value=language(m);l.disabled=m==='miri';$('smPlatformLabel').textContent=(m==='miri'?'미리캔버스':'Adobe Stock')+' · 메타데이터 언어';$('smReuse').hidden=!(m==='adobe'&&language(m)==='ko');};
   const download=(data,name,type)=>{const b=data instanceof Blob?data:new Blob([data],{type}),u=URL.createObjectURL(b),a=E('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
  const oldRender=renderResults;
@@ -1045,7 +1036,7 @@ function crc32(bytes) {
    const update=()=>{const v={title:t.value.trim(),keywords:uniq(words(k.value))};put(item.name,m,v,lang);save();n.textContent=v.keywords.length+'/'+cap(m)+' · '+(validate(v,m)||'입력 완료');progress();};
    t.oninput=k.oninput=update;n.textContent=v.keywords.length+'/'+cap(m)+' · '+(validate(v,m)||'입력 완료');wrap.append(t,k,n);card.append(wrap);
   });
-  const {ready,n}=progress();msg(n?(ready===n?'메타데이터 준비 완료. 일러업으로 전달하세요.':(n-ready)+'개 제목 또는 키워드를 입력하세요.'):'먼저 요소를 분리하거나 규격을 변환하세요.');
+  const {ready,n}=progress();msg(n?(ready===n?'메타데이터 준비 완료. 일러업으로 전달하세요.':(n-ready)+'개 제목 또는 키워드를 입력하세요.'):'먼저 요소를 분리하거나 규격을 변환하세요.','summary');
  };
  $('smPlatform').onchange=()=>{syncLanguage();renderResults();};
  $('smLanguage').onchange=()=>{adobeLanguage=$('smLanguage').value==='ko'?'ko':'en';try{localStorage.setItem('illuyo-adobe-language',adobeLanguage);}catch(e){}syncLanguage();renderResults();};
@@ -1074,7 +1065,7 @@ function crc32(bytes) {
   if(!runtime?.sendMessage){reject(Error('일러업 크롬 확장을 설치하고 같은 프로필에서 열어 주세요.'));return;}
   try{runtime.sendMessage(bridgeId,msg,r=>{if(runtime.lastError){reject(Error('업로더 연결 실패: 같은 Chrome 프로필의 확장 설치 상태를 확인하세요.'));return;}if(!r?.ok)reject(Error(r?.error||'업로더 응답 없음'));else resolve(r);});}catch(e){reject(e);}
  });
- bridgeSend({type:'ping'}).then(()=>{$('smBridgeStatus').textContent='일러업 연결됨';},()=>{$('smBridgeStatus').textContent='일러업 미연결 · Chrome 확장 확인';});
+ bridgeSend({type:'ping'}).then(()=>{const e=$('smBridgeStatus');e.textContent='● 연결됨';e.dataset.connected='true';e.title='일러업 연결됨';},()=>{const e=$('smBridgeStatus');e.textContent='● 미연결';e.dataset.connected='false';e.title='Chrome 일러업 확장 설치 상태 확인';});
  const bytesHex=a=>Array.from(new Uint8Array(a)).map(x=>x.toString(16).padStart(2,'0')).join('');
  const base64Chunk=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
  function uploadName(original,sha256,platform){
@@ -1113,5 +1104,5 @@ function crc32(bytes) {
  };
  for(const id of ['smSheet','smZip','smPrompt','smSendUpload']) $(id).onclick=trackWork($(id).onclick);
  for(const id of ['smImport','smCsv']) $(id).onchange=trackWork($(id).onchange);
- progress();msg('먼저 요소를 분리하거나 규격을 변환하세요.');
+ progress();msg('먼저 요소를 분리하거나 규격을 변환하세요.','summary');
 })();

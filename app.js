@@ -1000,15 +1000,10 @@ function crc32(bytes) {
     <button type="button" class="btn secondary compact" id="smImportBtn" title="ChatGPT가 작성한 제목·키워드 JSON 불러오기">JSON 불러오기</button>
     <input hidden type="file" id="smImport" accept=".json">
     <button type="button" class="btn secondary compact" id="smReuse" title="같은 원본 파일의 기존 미리캔버스 한국어 메타데이터 가져오기" hidden>한글 재사용</button>
-    <details class="stock-tools-menu" id="smHelp">
-      <summary>도구</summary>
-      <div class="stock-menu-content">
-        <div class="stock-keyword-toolbar"><input type="text" id="smCommon" aria-label="공통 키워드 (쉼표 구분)" placeholder="공통 키워드"><button type="button" class="btn secondary compact" id="smApply">전체 적용</button><button type="button" class="btn secondary compact" id="smPrompt">지침 복사</button><button type="button" class="btn secondary compact" id="smSheet">미리보기 ZIP</button></div>
-        <h3>CSV · 백업</h3><div class="stock-actions"><button type="button" class="btn secondary compact" id="smCsvBtn">받은 CSV 채우기</button><input hidden type="file" id="smCsv" accept=".csv"><button type="button" class="btn secondary compact" id="smExport">새 CSV 저장</button><button type="button" class="btn secondary compact" id="smBackup">메타데이터 JSON 백업</button><button type="button" class="btn secondary compact" id="smZip">이미지 + JSON ZIP</button></div>
-      </div>
-    </details>
     <div class="stock-toolbar-end"><span id="smBridgeStatus" class="stock-connection" role="status">연결 확인 중…</span><button type="button" class="btn primary compact" id="smSendUpload" title="PNG와 메타데이터를 일러업으로 전달">일러업 전달</button></div>
   </div>
+  <div class="stock-keyword-toolbar"><span class="stock-row-label">키워드 도구</span><input type="text" id="smCommon" aria-label="공통 키워드 (쉼표 구분)" placeholder="공통 키워드"><button type="button" class="btn secondary compact" id="smApply">전체 적용</button><button type="button" class="btn secondary compact" id="smPrompt">지침 복사</button><button type="button" class="btn secondary compact" id="smSheet">미리보기 ZIP</button></div>
+  <div class="stock-backup-toolbar"><span class="stock-row-label">CSV · 백업</span><button type="button" class="btn secondary compact" id="smCsvBtn">받은 CSV 채우기</button><input hidden type="file" id="smCsv" accept=".csv"><button type="button" class="btn secondary compact" id="smExport">새 CSV 저장</button><button type="button" class="btn secondary compact" id="smBackup">메타데이터 JSON 백업</button><button type="button" class="btn secondary compact" id="smZip">이미지 + JSON ZIP</button></div>
   <p id="smStatus" class="stock-status" role="status" aria-live="polite"></p>`;
  resultsGrid.before(panel);
  const msg=(s,kind='info')=>{const el=$('smStatus');el.textContent=s;el.dataset.kind=kind;};

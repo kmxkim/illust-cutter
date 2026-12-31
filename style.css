@@ -561,7 +561,7 @@ input[type="range"] {
 /* Compact single-row toolbar. Only operation feedback expands the panel. */
 .stock-panel{margin-bottom:12px;padding:10px 12px;container-type:inline-size;position:relative;z-index:2}
 .stock-toolbar{position:relative;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.stock-toolbar h2{font-size:12px;white-space:nowrap;margin:0;font-weight:700}
+.stock-toolbar h2{font-size:16px;white-space:nowrap;margin:0;font-weight:750}
 .stock-count{font-size:11px;white-space:nowrap;color:var(--muted);background:var(--surface-2);padding:3px 7px;border-radius:16px;font-weight:600}
 .stock-count[data-ready="true"]{color:#166534;background:#e3f2e8}
 .stock-language{flex:0 0 auto;margin:0}
@@ -572,14 +572,11 @@ input[type="range"] {
 .stock-connection{font-size:11px;color:var(--muted)}
 .stock-connection[data-connected="true"]{color:#28744b}
 .stock-connection[data-connected="false"]{color:var(--warn)}
-.stock-tools-menu{position:static;flex:0 0 auto}
-.stock-tools-menu summary{cursor:pointer;list-style:none;border:1px solid var(--border);background:var(--surface-2);border-radius:6px;font-size:12px;padding:6px 8px;white-space:nowrap;font-weight:600}
-.stock-tools-menu summary::-webkit-details-marker{display:none}
-.stock-tools-menu summary::after{content:" ▾";font-size:10px}
-.stock-tools-menu[open] summary::after{content:" ▴"}
-.stock-menu-content{position:absolute;z-index:20;left:0;right:auto;top:calc(100% + 6px);width:max-content;max-width:100%;padding:12px;background:var(--surface);border:1px solid var(--border);box-shadow:0 6px 20px #2b211826;border-radius:9px}
-.stock-menu-content h3{font-size:12px;margin:0 0 6px}
-.stock-keyword-toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.stock-keyword-toolbar input{width:145px;min-width:100px;height:30px;flex:0 1 auto}.stock-menu-content h3:not(:first-child){border-top:1px solid var(--border);padding-top:10px;margin-top:10px}
+/* Always shown: compact keyword tools and backup controls in two distinct rows. */
+.stock-keyword-toolbar,.stock-backup-toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.stock-backup-toolbar{border-top:1px solid var(--border);padding-top:8px}
+.stock-row-label{min-width:78px;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.stock-keyword-toolbar input{width:145px;min-width:100px;height:30px;flex:0 1 auto}
 .stock-actions,.stock-inline{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:7px}
 .stock-inline input{flex:1;min-width:120px;height:30px}
 .btn.compact{width:auto;min-width:0;padding:6px 8px;font-size:12px;font-weight:600;line-height:1.2;min-height:30px;border-radius:6px;text-align:center;margin:0;white-space:nowrap}
@@ -593,7 +590,7 @@ input[type="range"] {
 .output-actions #downloadAllBtn{justify-self:end;background:transparent;font-size:11px}
 .folder-save-status{font-size:12px;color:#166534;margin-top:6px;overflow-wrap:anywhere}
 button:focus-visible,summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-@container(max-width:560px){.stock-toolbar-end{margin-left:0}.stock-menu-content{left:0;right:auto;max-width:100%}}
+@container(max-width:560px){.stock-toolbar-end{margin-left:0}}
 
 /* One existing element in, one element out. */
 .input-mode-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:6px}

@@ -1032,7 +1032,7 @@ function crc32(bytes) {
     <section class="stock-tool-group" aria-label="스톡 사이트 업로드">
       <h3>스톡 사이트 업로드</h3>
       <p>완성된 PNG와 제목·키워드를 일러업(IlluUp)으로 전달. 플랫폼의 최종 심사는 직접 검토.</p>
-      <div class="stock-actions"><button type="button" class="btn primary compact" id="smSendUpload">일러업으로 전달</button></div>
+      <div class="stock-actions"><button type="button" class="btn primary compact" id="smSendUpload">일러업으로 전달</button> <small id="smBridgeStatus" role="status">연결 확인 중…</small></div>
     </section>
     <section class="stock-tool-group" aria-label="백업과 복원">
       <h3>백업 · 보관</h3>
@@ -1091,6 +1091,7 @@ function crc32(bytes) {
   if(!runtime?.sendMessage){reject(Error('일러업 크롬 확장을 설치하고 같은 프로필에서 열어 주세요.'));return;}
   try{runtime.sendMessage(bridgeId,msg,r=>{if(runtime.lastError){reject(Error('업로더 연결 실패: 같은 Chrome 프로필의 확장 설치 상태를 확인하세요.'));return;}if(!r?.ok)reject(Error(r?.error||'업로더 응답 없음'));else resolve(r);});}catch(e){reject(e);}
  });
+ bridgeSend({type:'ping'}).then(()=>{$('smBridgeStatus').textContent='일러업 연결됨';},()=>{$('smBridgeStatus').textContent='일러업 미연결 · Chrome 확장 확인';});
  const bytesHex=a=>Array.from(new Uint8Array(a)).map(x=>x.toString(16).padStart(2,'0')).join('');
  const base64Chunk=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
  function uploadName(original,sha256,platform){

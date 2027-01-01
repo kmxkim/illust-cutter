@@ -606,7 +606,6 @@ input[type="range"] {
 .stock-status[data-kind="busy"]{color:var(--primary);font-weight:600}
 .output-actions{display:grid;grid-template-columns:1fr;gap:6px}
 .output-actions #saveToFolderBtn{width:100%;margin:0}
-.output-actions #downloadAllBtn{justify-self:end;background:transparent;font-size:11px}
 .folder-save-status{font-size:12px;color:#166534;margin-top:6px;overflow-wrap:anywhere}
 button:focus-visible,summary:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 @container(max-width:560px){.stock-toolbar-end{margin-left:0}}
@@ -629,3 +628,7 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--primary);outl
 /* Clear work is visually distinct from conversion, save, and background controls. */
 #clearWorkBtn.cache-clear-btn{margin-left:5px;background:#fff0ed;border:1px solid #b94b3e;color:#a3322b;font-weight:700;box-shadow:0 0 0 1px #b94b3e22}
 #clearWorkBtn.cache-clear-btn:hover{background:#ffe0da;color:#84231d;border-color:#a3322b}
+
+.output-guide {border-top:1px solid var(--border);margin-top:12px;padding-top:8px;font-size:12px;color:var(--muted);}
+.output-guide summary {cursor:pointer;font-weight:600;}
+.output-guide p {margin-top:6px;line-height:1.5;}

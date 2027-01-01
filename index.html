@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Illu-Yo</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%238b2635'/%3E%3Crect x='14' y='14' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Crect x='33' y='14' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='14' y='33' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='36' y='36' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Cpath d='M10 31H54M31 10V54' stroke='%23f7f3ee' stroke-width='2' stroke-dasharray='3 3' opacity='0.75'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=20270101-13" />
+  <link rel="stylesheet" href="style.css?v=20270101-14" />
   <!-- JSZip for bulk ZIP download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <!-- ImageTracerJS for bitmap to SVG vector tracing -->
@@ -127,14 +127,13 @@
 
         <section class="card">
           <h2 id="outputSectionTitle">3. 미리캔버스 규격 출력</h2>
-          <div id="elementSettings" class="hidden element-settings">
-            <strong>투명 PNG 원본 유지</strong>
-            <p class="hint">배경·칼선은 재처리하지 않으며, 완전 투명한 바깥 여백만 크롭합니다. 그림 비율을 유지하여 필요한 크기만 확대합니다. 출력 여백: 미리캔버스 0px · Adobe 2px.</p>
-            <label class="checkbox-row"><input type="checkbox" id="clarityCheck" /> <span>미세 선명도 보정 (선택)</span></label>
-            <p class="hint">불투명한 내부 색상만 약하게 보정. 수채화에는 기본 해제를 권장합니다.</p>
+          <div id="elementSettings" class="hidden control-group">
+            <label class="checkbox-row"><input type="checkbox" id="clarityCheck" /> <span>미세 선명도 보정</span></label>
           </div>
-
-          <div id="photoSettings" class="hidden element-settings"><strong>Adobe 사진 고해상도 준비</strong><p class="hint">4–100MP · 최대 45MB · JPEG sRGB. 구도와 비율을 유지하고 필요한 경우에만 확대합니다 (최대 4배). 출력본의 위치 정보 등 EXIF는 제거합니다.</p><label for="photoTarget">출력 해상도</label><select id="photoTarget"><option value="original">원본 크기 유지</option><option value="mp:5">최소 5MP</option><option value="long:4000" selected>긴 변 4,000px 이상 · 최소 5MP</option><option value="long:5000">긴 변 5,000px 이상 · 최소 5MP</option><option value="scale:4">최대 4배 고화질 확대</option></select><p class="hint">로컬 고품질 리샘플링이며 AI가 새 디테일을 만드는 방식은 아닙니다. 확대 후 100%에서 결함을 확인하세요. Midjourney 등 생성형 AI 작품은 Adobe에서 생성형 AI 제작 표시를 해야 합니다.</p></div>
+          <div id="photoSettings" class="hidden control-group">
+            <label for="photoTarget">출력 해상도</label>
+            <select id="photoTarget"><option value="original">원본 크기 유지</option><option value="mp:5">최소 5MP</option><option value="long:4000" selected>긴 변 4,000px 이상 · 최소 5MP</option><option value="long:5000">긴 변 5,000px 이상 · 최소 5MP</option><option value="scale:4">최대 4배 고화질 확대</option></select>
+          </div>
           <div class="control-group">
             <label for="outputFormatSelect">출력 포맷</label>
             <select id="outputFormatSelect">
@@ -179,7 +178,16 @@
 
           <button id="processBtn" class="btn primary" disabled>요소 분리 및 규격 변환</button>
           <div class="output-actions"><button id="saveToFolderBtn" class="btn primary" title="규격 변환 후 개별 파일을 지정 폴더에 모두 저장" disabled>개별 파일 폴더 저장</button>
-          <button id="downloadAllBtn" class="btn secondary compact" disabled>전체 ZIP (0개)</button></div><p id="folderSaveStatus" class="folder-save-status" role="status"></p>
+          <button id="downloadAllBtn" class="btn secondary compact hidden" title="선택: 이미지만 ZIP으로 보관" disabled>이미지 ZIP (0개)</button></div><p id="folderSaveStatus" class="folder-save-status" role="status"></p>
+          <details id="elementGuide" class="hidden output-guide">
+            <summary>PNG 규격 안내</summary>
+            <p>배경·칼선 재처리 없음 · 완전 투명한 바깥 여백만 크롭 · 미리캔버스 0px / Adobe 2px · 수채화 선명도 보정 기본 해제.</p>
+          </details>
+          <details id="photoGuide" class="hidden output-guide">
+            <summary>사진 규격 · 제출 안내</summary>
+            <p>JPEG sRGB · 4–100MP · 45MB 이하 · 투명 여백 없음 · 구도·비율 유지 · 최대 4배 리샘플링 · 위치 EXIF 제거.</p>
+            <p>확대는 새 디테일 생성 없이 리샘플링합니다. 생성형 AI 작품은 Adobe 제출 시 해당 제작 표시를 적용합니다.</p>
+          </details>
         </section>
       </aside>
 
@@ -206,7 +214,7 @@
             <li>3×3 그리드 자동 분할 및 불필요한 투명 여백 자동 크롭</li>
             <li>흰색/단색 배경 자동 투명화 (가장자리 매끄럽게 처리)</li>
             <li>700px 이상(권장 1,500px) 고해상도 RGB PNG 출력</li>
-            <li>승인 규격 충족 여부 실시간 체크 &amp; ZIP 일괄 다운로드</li>
+            <li>승인 규격 확인 및 개별 파일 폴더 저장</li>
           </ul>
         </div>
 
@@ -216,6 +224,6 @@
   </div>
 
   <script src="background.js?v=20270101-11"></script>
-  <script src="app.js?v=20270101-13"></script>
+  <script src="app.js?v=20270101-14"></script>
 </body>
 </html>

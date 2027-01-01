@@ -158,9 +158,11 @@ function setInputMode(mode) {
     btn.setAttribute('aria-pressed', String(active));
   });
   document.getElementById('splitSettings').classList.toggle('hidden', isElement||isPhoto);
-  document.querySelectorAll('.sheet-only').forEach(el => el.classList.toggle('hidden', isElement));
+  document.querySelectorAll('.sheet-only').forEach(el => el.classList.toggle('hidden', isElement || isPhoto));
   document.getElementById('elementSettings').classList.toggle('hidden', !isElement);
   document.getElementById('photoSettings').classList.toggle('hidden', !isPhoto);
+  document.getElementById('elementGuide').classList.toggle('hidden', !isElement);
+  document.getElementById('photoGuide').classList.toggle('hidden', !isPhoto);
   outputFormatSelect.querySelector('option[value=jpg]').hidden=!isPhoto;
   outputFormatSelect.querySelector('option[value=png]').hidden=isPhoto;
   outputFormatSelect.querySelector('option[value=svg]').hidden=isPhoto;
@@ -425,7 +427,7 @@ async function processAll() {
   processBtn.disabled = false;
   saveToFolderBtn.disabled = processedItems.length === 0;
   downloadAllBtn.disabled = processedItems.length === 0;
-  downloadAllBtn.textContent = `전체 ZIP (${processedItems.length}개)`;
+  downloadAllBtn.textContent = `이미지 ZIP (${processedItems.length}개)`;
   const review = processedItems.filter(item => item.quality?.ambiguous || item.quality?.touchesEdge).length;
   statusText.textContent = `총 ${processedItems.length}개의 단일 ${outputFormat.toUpperCase()} 요소가 준비되었습니다.` + (review ? ` 정밀 검수 권장 ${review}개.` : '');
 }
@@ -538,7 +540,7 @@ async function processExistingElements(){
   renderResults();
   processing=false;processBtn.disabled=false;
   saveToFolderBtn.disabled=downloadAllBtn.disabled=!processedItems.length;
-  downloadAllBtn.textContent=`전체 ZIP (${processedItems.length}개)`;
+  downloadAllBtn.textContent=`이미지 ZIP (${processedItems.length}개)`;
   const up=processedItems.filter(i=>i.quality.upscaled).length;
   const warnings=resultsGrid.querySelectorAll('.spec-badge.warn').length;
   statusText.textContent=`완료 ${processedItems.length}/${sourceImages.length}개 · 확대 ${up}개 · 크롭 크기 유지 ${processedItems.length-up}개`+
@@ -656,7 +658,7 @@ async function processStockPhotos(){
   try{processedItems.push(await prepareStockPhoto(file,name,document.getElementById('photoTarget').value));}catch(e){errors.push(file.name+': '+e.message);}
  }
  renderResults();processing=false;processBtn.disabled=false;saveToFolderBtn.disabled=downloadAllBtn.disabled=!processedItems.length;
- downloadAllBtn.textContent='전체 ZIP ('+processedItems.length+'개)';
+ downloadAllBtn.textContent='이미지 ZIP ('+processedItems.length+'개)';
  statusText.textContent='사진 '+processedItems.length+'/'+sourceImages.length+'개 준비 완료 · 확대 '+processedItems.filter(i=>i.quality.upscaled).length+'개 · 구도 유지'+(errors.length?' · 규격 미충족 '+errors.length+'개: '+errors.join(' / '):'');
 }
 function findSmartGridCuts(img, cols, rows, tolerance) {
@@ -1032,7 +1034,7 @@ downloadAllBtn.addEventListener('click', trackWork(async () => {
   URL.revokeObjectURL(url);
 
   downloadAllBtn.disabled = false;
-  downloadAllBtn.textContent = `전체 ZIP (${processedItems.length}개)`;
+  downloadAllBtn.textContent = `이미지 ZIP (${processedItems.length}개)`;
 }));
 
 // Set exactly one pHYs chunk without re-encoding image data.
@@ -1157,6 +1159,8 @@ function crc32(bytes) {
   <div class="stock-backup-toolbar"><span class="stock-row-label">CSV · 백업</span><button type="button" class="btn secondary compact" id="smCsvBtn">받은 CSV 채우기</button><input hidden type="file" id="smCsv" accept=".csv"><button type="button" class="btn secondary compact" id="smExport">새 CSV 저장</button><button type="button" class="btn secondary compact" id="smSaveFolder">폴더에 메타 저장</button><button type="button" class="btn secondary compact" id="smBackup">메타데이터 JSON 백업</button><button type="button" class="btn secondary compact" id="smZip">이미지 + JSON ZIP</button></div>
   <p id="smStatus" class="stock-status" role="status" aria-live="polite"></p>`;
  resultsGrid.before(panel);
+ panel.querySelector('.stock-backup-toolbar').appendChild(downloadAllBtn);
+ downloadAllBtn.classList.remove('hidden');
  const msg=(s,kind='info')=>{const el=$('smStatus');el.textContent=s;el.dataset.kind=kind;};
  $('smImportBtn').onclick=()=>$('smImport').click();
  $('smCsvBtn').onclick=()=>$('smCsv').click();

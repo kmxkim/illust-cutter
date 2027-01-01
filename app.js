@@ -166,16 +166,16 @@ function setInputMode(mode) {
   outputFormatSelect.querySelector('option[value=svg]').hidden=isPhoto;
   if(!isPhoto&&outputFormatSelect.value==='jpg')outputFormatSelect.value='png';
   if(!isPhoto)targetSizeGroup.classList.remove('hidden');
-  document.getElementById('inputModeHint').textContent = isPhoto ? '촬영한 사진의 규격을 확인하고 JPEG로 준비합니다.' : isElement
+  document.getElementById('inputModeHint').textContent = isPhoto ? '실사·AI 사진을 JPEG로 규격 변환합니다.' : isElement
     ? '이미 분리한 투명 PNG를 1파일 → 1파일 규격 변환합니다.'
     : '원본 이미지 세트를 낱개 요소로 분리합니다.';
-  document.getElementById('dropTitle').textContent = isPhoto ? '사진 JPG/JPEG 선택 (다중 선택)' : isElement
+  document.getElementById('dropTitle').textContent = isPhoto ? '사진 JPG/PNG/WebP 선택 (다중 선택)' : isElement
     ? '분리 완료 PNG 선택 (다중 선택)' : '3×3 이미지 파일 선택 (다중 선택 가능)';
   document.getElementById('previewTitle').textContent = isPhoto ? '사진 스톡 미리보기' : isElement ? '규격 변환 결과 미리보기' : '분리된 단일 요소 미리보기';
-  emptyState.innerHTML = isPhoto ? '<h3>Adobe 사진 스톡 준비</h3><ul><li>JPEG 원본 구도와 픽셀 보존</li><li>4–100MP · 45MB 이하 · sRGB 검수</li><li>제목·키워드 및 일러업 자동 전달</li></ul>' : isElement
+  emptyState.innerHTML = isPhoto ? '<h3>Adobe 사진 스톡 준비</h3><ul><li>원본 구도와 비율 유지 · 최대 4배 확대</li><li>4–100MP · 45MB 이하 · JPEG sRGB</li><li>제목·키워드 및 일러업 자동 전달</li></ul>' : isElement
     ? '<div class="empty-icon">🖼️</div><h3>분리한 PNG를 그대로 다른 규격으로 변환</h3><ul><li>한 파일당 한 요소, 완전 투명한 여백만 크롭</li><li>부족한 해상도만 확대, 고품질 리샘플링</li><li>Adobe 규격에 맞는 파일명 및 내보내기</li></ul>'
     : sheetEmptyMarkup;
-  fileInput.accept = isPhoto ? 'image/jpeg,.jpg,.jpeg' : isElement ? 'image/png' : 'image/png,image/jpeg,image/webp';
+  fileInput.accept = isPhoto ? 'image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp' : isElement ? 'image/png' : 'image/png,image/jpeg,image/webp';
   processBtn.textContent = isPhoto ? '사진 규격 확인 및 준비' : isElement ? '낱개 PNG 규격 변환' : '요소 분리 및 규격 변환';
   outputFormatSelect.disabled = isElement||isPhoto;
   if(isPhoto){applyPlatformMode('adobe',false);}
@@ -186,7 +186,7 @@ function setInputMode(mode) {
   processBtn.disabled = sourceImages.length === 0 || sourceMode !== inputMode;
   if (sourceMode !== inputMode || !sourceImages.length) {
     sourceInfo.classList.add('hidden');
-    statusText.textContent = isPhoto ? 'JPG/JPEG 사진 또는 사진 폴더를 선택하세요.' : isElement ? '분리 완료 PNG 또는 miri 폴더를 선택하세요. 기존 결과는 새 파일 선택 전까지 유지됩니다.' : '그리드 원본 이미지를 선택하세요.';
+    statusText.textContent = isPhoto ? '사진 JPG/PNG/WebP 또는 사진 폴더를 선택하세요.' : isElement ? '분리 완료 PNG 또는 miri 폴더를 선택하세요. 기존 결과는 새 파일 선택 전까지 유지됩니다.' : '그리드 원본 이미지를 선택하세요.';
   } else sourceInfo.classList.remove('hidden');
 }
 document.querySelectorAll('.input-mode').forEach(btn => btn.addEventListener('click', () => setInputMode(btn.dataset.inputMode)));
@@ -294,10 +294,10 @@ function readFileAsImage(file) {
 const loadImageFiles = trackWork(async function(fileList) {
   if (processing) return;
   if(inputMode==='photo'){
-    const photos=Array.from(fileList).filter(f=>/\.jpe?g$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
-    if(!photos.length){alert('JPG/JPEG 사진을 선택하세요.');return;}
-    sourceImages=photos.map(file=>({file,baseName:file.name.replace(/\.jpe?g$/i,'')}));sourceMode='photo';
-    sourceInfo.classList.remove('hidden');sourceInfo.textContent='사진 JPEG: '+photos.length+'개 · 원본 구도 유지';processBtn.disabled=false;
+    const photos=Array.from(fileList).filter(f=>/\.(?:jpe?g|png|webp)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+    if(!photos.length){alert('JPG/PNG/WebP 사진을 선택하세요.');return;}
+    sourceImages=photos.map(file=>({file,baseName:file.name.replace(/\.(?:jpe?g|png|webp)$/i,'')}));sourceMode='photo';
+    sourceInfo.classList.remove('hidden');sourceInfo.textContent='사진: '+photos.length+'개 · 원본 구도 유지';processBtn.disabled=false;
     return processAll();
   }
   if (inputMode === 'element') {
@@ -604,19 +604,48 @@ function withPhotoICC(parsed,profile=photoSRGB){
  for(const s of parsed.segments)if(s.marker===238||s.marker<224||s.marker>239&&s.marker!==254)parts.push(s.raw);
  parts.push(parsed.scan);return new Blob(parts,{type:'image/jpeg'});
 }
-async function prepareStockPhoto(file,name) {
- const original=jpegSegments(new Uint8Array(await file.arrayBuffer())),mp=original.width*original.height;
- if(mp<4000000||mp>100000000)throw Error('4–100MP 규격 필요 · '+(mp/1000000).toFixed(2)+'MP (원본 확대·축소하지 않음)');
- const exif=jpegExif(original.segments.find(s=>s.marker===225&&jpegText(s.data.subarray(0,6))==='Exif\x00\x00')?.data||new Uint8Array());
- const icc=jpegICC(original.segments),known=icc?iccIsSRGB(icc):exif.srgb;
- let blob,width=original.width,height=original.height,converted=false;
- if(known&&(exif.orientation===undefined||exif.orientation===1)){const decoded=await createImageBitmap(file);try{if(decoded.width!==width||decoded.height!==height)throw Error('JPEG 원본 방향 확인 필요');}finally{decoded.close();}blob=withPhotoICC(original,icc||photoSRGB);}
- else{
-  const image=await createImageBitmap(file),canvas=document.createElement('canvas');
-  try{width=image.width;height=image.height;canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d',{alpha:false,colorSpace:'srgb'});ctx.drawImage(image,0,0);const raw=await new Promise((ok,no)=>canvas.toBlob(b=>b?ok(b):no(Error('JPEG 변환 실패')),'image/jpeg',0.98));blob=withPhotoICC(jpegSegments(new Uint8Array(await raw.arrayBuffer())));converted=true;}finally{image.close();canvas.width=canvas.height=0;}
+function stockPhotoDimensions(w,h,target){
+ if(!w||!h||w*h>100000000)throw Error('원본 100MP 이하 필요');
+ let scale=1;
+ if(target!=='original'){
+  const base=Math.sqrt(5000000/(w*h));
+  if(target.startsWith('long:'))scale=Math.max(1,Number(target.split(':')[1])/Math.max(w,h),base);
+  else if(target.startsWith('mp:'))scale=Math.max(1,base);
+  else if(target==='scale:4')scale=4;
+  scale=Math.min(4,scale,Math.sqrt(100000000/(w*h)),10000/Math.max(w,h));
+  scale=Math.max(1,scale);
  }
- if(blob.size>45000000)throw Error('45MB 초과 · 원본 보정 후 다시 선택하세요.');
- return {name,sourceName:file.name,format:'jpg',blob,url:URL.createObjectURL(blob),width,height,sizeBytes:blob.size,platform:'adobe',quality:{photo:true,srgb:true,converted}};
+ const width=Math.round(w*scale),height=Math.round(h*scale);
+ if(width*height<4000000||width*height>100000000)throw Error('4–100MP 규격 미충족 · 원본 '+(w*h/1000000).toFixed(2)+'MP (확대 최대 4배)');
+ return {width,height,scale};
+}
+async function prepareStockPhoto(file,name,target='original') {
+ const isJpeg=/\.jpe?g$/i.test(file.name);
+ const original=isJpeg?jpegSegments(new Uint8Array(await file.arrayBuffer())):null;
+ const image=await createImageBitmap(file),originalW=image.width,originalH=image.height;
+ let blob,converted=false;
+ try{
+  const {width,height,scale}=stockPhotoDimensions(originalW,originalH,target);
+  const exif=original?jpegExif(original.segments.find(s=>s.marker===225&&jpegText(s.data.subarray(0,6))==='Exif\x00\x00')?.data||new Uint8Array()):{};
+  const icc=original?jpegICC(original.segments):null,known=original&&(icc?iccIsSRGB(icc):exif.srgb);
+  if(known&&width===originalW&&height===originalH&&original.width===originalW&&original.height===originalH&&(exif.orientation===undefined||exif.orientation===1))blob=withPhotoICC(original,icc||photoSRGB);
+  else{
+   const canvas=document.createElement('canvas');
+   try{
+    if(!isJpeg){
+     canvas.width=originalW;canvas.height=originalH;const alphaCtx=canvas.getContext('2d',{alpha:true,colorSpace:'srgb',willReadFrequently:true});alphaCtx.drawImage(image,0,0);
+     for(let y=0;y<originalH;y+=128){const a=alphaCtx.getImageData(0,y,originalW,Math.min(128,originalH-y)).data;for(let i=3;i<a.length;i+=4)if(a[i]!==255)throw Error('투명 그림은 낱개 PNG 모드를 사용하세요.');}
+    }
+    // A fresh canvas ensures no residual alpha or source EXIF in the JPEG.
+    const output=document.createElement('canvas');try{
+     output.width=width;output.height=height;const ctx=output.getContext('2d',{alpha:false,colorSpace:'srgb'});ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(image,0,0,width,height);
+     const raw=await new Promise((ok,no)=>output.toBlob(b=>b?ok(b):no(Error('JPEG 변환 실패')),'image/jpeg',0.98));blob=withPhotoICC(jpegSegments(new Uint8Array(await raw.arrayBuffer())));converted=true;
+    }finally{output.width=output.height=0;}
+   }finally{canvas.width=canvas.height=0;}
+  }
+  if(blob.size>45000000)throw Error('45MB 초과 · 더 작은 출력 또는 원본 보정 후 다시 선택하세요.');
+  return {name,sourceName:file.name,format:'jpg',blob,url:URL.createObjectURL(blob),width,height,sizeBytes:blob.size,platform:'adobe',quality:{photo:true,srgb:true,converted,upscaled:scale>1,scale,originalW,originalH}};
+ }finally{image.close();}
 }
 async function processStockPhotos(){
  processing=true;processBtn.disabled=saveToFolderBtn.disabled=downloadAllBtn.disabled=true;
@@ -624,12 +653,12 @@ async function processStockPhotos(){
  const used=new Set(),errors=[];
  for(let n=0;n<sourceImages.length;n++){
   const file=sourceImages[n].file;statusText.textContent='['+(n+1)+'/'+sourceImages.length+'] '+file.name+' 사진 규격 확인 중…';
-  const stem=file.name.replace(/\.jpe?g$/i,'').replace(/[^\p{L}\p{N} _.-]/gu,' ').trim()||'photo';let name=stem.slice(0,26)+'.jpg',i=2;while(used.has(name.toLowerCase())){const suffix='_'+i++;name=stem.slice(0,26-suffix.length)+suffix+'.jpg';}used.add(name.toLowerCase());
-  try{processedItems.push(await prepareStockPhoto(file,name));}catch(e){errors.push(file.name+': '+e.message);}
+  const stem=file.name.replace(/\.(?:jpe?g|png|webp)$/i,'').replace(/[^\p{L}\p{N} _.-]/gu,' ').trim()||'photo';let name=stem.slice(0,26)+'.jpg',i=2;while(used.has(name.toLowerCase())){const suffix='_'+i++;name=stem.slice(0,26-suffix.length)+suffix+'.jpg';}used.add(name.toLowerCase());
+  try{processedItems.push(await prepareStockPhoto(file,name,document.getElementById('photoTarget').value));}catch(e){errors.push(file.name+': '+e.message);}
  }
  renderResults();processing=false;processBtn.disabled=false;saveToFolderBtn.disabled=downloadAllBtn.disabled=!processedItems.length;
  downloadAllBtn.textContent='전체 ZIP ('+processedItems.length+'개)';
- statusText.textContent='사진 '+processedItems.length+'/'+sourceImages.length+'개 준비 완료 · 원본 해상도 유지'+(errors.length?' · 규격 미충족 '+errors.length+'개: '+errors.join(' / '):'');
+ statusText.textContent='사진 '+processedItems.length+'/'+sourceImages.length+'개 준비 완료 · 확대 '+processedItems.filter(i=>i.quality.upscaled).length+'개 · 구도 유지'+(errors.length?' · 규격 미충족 '+errors.length+'개: '+errors.join(' / '):'');
 }
 function findSmartGridCuts(img, cols, rows, tolerance) {
   const w = img.width;
@@ -906,7 +935,7 @@ function renderResults() {
     card.querySelector('.item-filename').textContent = item.name;
     card.querySelector('img').alt = item.name;
     const notes = [];
-    if(isPhoto)notes.push(item.quality.converted?'원본 구도·해상도 유지 · sRGB 고화질 변환':'JPEG 압축 이미지 데이터 유지 · sRGB · 위치 메타 제거');
+    if(isPhoto){notes.push(item.quality.upscaled?'원본 '+item.quality.originalW+'×'+item.quality.originalH+'px · '+item.quality.scale.toFixed(1)+'배 확대 · 100% 품질 검수':item.quality.converted?'원본 구도·해상도 유지 · sRGB 고화질 변환':'JPEG 압축 이미지 데이터 유지 · sRGB · 위치 메타 제거');if(item.width*item.height<5000000)notes.push('5MP 목표 미만 · Adobe 공식 4MP 충족 여부 확인');}
     if (item.quality?.resizeOnly) {
       notes.push(`원본 ${item.quality.originalW}×${item.quality.originalH}px · 크롭 ${item.quality.cropW}×${item.quality.cropH}px · 여백 ${item.quality.padding}px · ${item.quality.upscaled ? '필요 해상도 확대' : '크롭 크기 유지'}`);
       if (item.sourceName !== item.name) notes.push('원본 파일명: ' + item.sourceName);

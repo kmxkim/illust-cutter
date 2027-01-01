@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IlluCut</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%238b2635'/%3E%3Crect x='14' y='14' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Crect x='33' y='14' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='14' y='33' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='36' y='36' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Cpath d='M10 31H54M31 10V54' stroke='%23f7f3ee' stroke-width='2' stroke-dasharray='3 3' opacity='0.75'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=20270101-10" />
+  <link rel="stylesheet" href="style.css?v=20270101-11" />
   <!-- JSZip for bulk ZIP download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <!-- ImageTracerJS for bitmap to SVG vector tracing -->
@@ -50,7 +50,7 @@
           <div class="input-mode-tabs" role="group" aria-label="작업 방식">
             <button type="button" class="btn secondary compact input-mode active" data-input-mode="sheet" aria-pressed="true" title="3×3 원본 시트를 요소별로 자르는 모드">그리드 분할</button>
             <button type="button" class="btn secondary compact input-mode" data-input-mode="element" aria-pressed="false" title="이미 분리된 PNG를 한 파일씩 규격만 변환하는 모드">낱개 PNG 규격 변환</button>
-            <button type="button" class="btn secondary compact input-mode" data-input-mode="photo" aria-pressed="false" title="Adobe 사진 원본을 JPEG sRGB 규격으로 준비">사진 JPEG</button>
+            <button type="button" class="btn secondary compact input-mode" data-input-mode="photo" aria-pressed="false" title="Adobe 실사·생성형 AI 사진을 고해상도 JPEG로 준비">사진 JPEG</button>
           </div>
           <p id="inputModeHint" class="hint mode-hint">원본 이미지 세트를 낱개 요소로 분리합니다.</p>
           <label class="dropzone" id="dropzone">
@@ -135,7 +135,7 @@
             <p class="hint">불투명한 내부 색상만 약하게 보정. 수채화에는 기본 해제를 권장합니다.</p>
           </div>
 
-          <div id="photoSettings" class="hidden element-settings"><strong>Adobe 사진 원본 보호</strong><p class="hint">4–100MP · 최대 45MB · JPEG sRGB. 자르거나 확대하지 않습니다. 필요한 경우에만 색공간 변환하며, 출력본에서 위치 정보 등 EXIF를 제거합니다.</p><p class="hint">실제 촬영본의 로고·인물·재산권 및 사진 품질은 제출 전에 확인하세요.</p></div>
+          <div id="photoSettings" class="hidden element-settings"><strong>Adobe 사진 고해상도 준비</strong><p class="hint">4–100MP · 최대 45MB · JPEG sRGB. 구도와 비율을 유지하고 필요한 경우에만 확대합니다 (최대 4배). 출력본의 위치 정보 등 EXIF는 제거합니다.</p><label for="photoTarget">출력 해상도</label><select id="photoTarget"><option value="original">원본 크기 유지</option><option value="mp:5">최소 5MP</option><option value="long:4000" selected>긴 변 4,000px 이상 · 최소 5MP</option><option value="long:5000">긴 변 5,000px 이상 · 최소 5MP</option><option value="scale:4">최대 4배 고화질 확대</option></select><p class="hint">로컬 고품질 리샘플링이며 AI가 새 디테일을 만드는 방식은 아닙니다. 확대 후 100%에서 결함을 확인하세요. Midjourney 등 생성형 AI 작품은 Adobe에서 생성형 AI 제작 표시를 해야 합니다.</p></div>
           <div class="control-group">
             <label for="outputFormatSelect">출력 포맷</label>
             <select id="outputFormatSelect">
@@ -216,7 +216,7 @@
     </main>
   </div>
 
-  <script src="background.js?v=20270101-10"></script>
-  <script src="app.js?v=20270101-10"></script>
+  <script src="background.js?v=20270101-11"></script>
+  <script src="app.js?v=20270101-11"></script>
 </body>
 </html>

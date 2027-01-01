@@ -1,6 +1,6 @@
 'use strict';
 const SOURCE='https://illust-cutter.kmxkim.workers.dev';
-const PORTALS={miri:'https://designhub.miricanvas.com/ko/element/upload',adobe:'https://contributor.stock.adobe.com/kr/portfolio'};
+const PORTALS={miri:'https://designhub.miricanvas.com/ko/element/upload',adobe:'https://contributor.stock.adobe.com/kr/uploads'};
 const CHUNK=512*1024, MAX_COUNT=100, MAX_TOTAL=1000*1024*1024;
 const openDB=()=>new Promise((ok,no)=>{const r=indexedDB.open('illust-stock-bridge',1);r.onupgradeneeded=()=>{r.result.createObjectStore('jobs',{keyPath:'id'});r.result.createObjectStore('parts',{keyPath:['job','index','offset']});};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
@@ -31,13 +31,34 @@ async function external(msg,sender){
  throw Error('지원하지 않는 작업');
 }
 function checkReview(sender){return sender.url?.startsWith(chrome.runtime.getURL('review.html'));}
+async function checkAdobeJob(j){
+ if(j.platform!=='adobe'||!j.imagesSent||!Number.isSafeInteger(j.adobeBaseline))throw Error('이번 작업의 Adobe 초기 개수를 확인할 수 없습니다. 기존 작업은 사이트에서 직접 확인하세요.');
+ const tab=await chrome.tabs.get(j.destinationTab);
+ if(origin(tab.url)!==origin(PORTALS.adobe))throw Error('Adobe 업로드 탭을 확인하세요.');
+ const r=await chrome.tabs.sendMessage(j.destinationTab,{type:'stock-bridge-deliver',id:j.id,platform:'adobe',phase:'verify'});
+ if(!r?.ok)throw Error(r?.error||'Adobe 목록 확인 실패');
+ const st=r.status,expected=j.adobeBaseline+j.files.length;
+ return {...st,expected,verified:!st.uploading&&st.count===expected&&st.unique===expected&&st.repeated===0};
+}
+
 async function internal(msg,sender){
  const j=await readJob(msg.id);if(!j)throw Error('작업을 찾을 수 없음');
  if(checkReview(sender)){
    if(msg.type==='inspect')return {ok:true,job:j};
    if(msg.type==='openPortal'){if(j.status==='staging')throw Error('파일 전달 미완료');const tab=await chrome.tabs.create({url:PORTALS[j.platform]});j.destinationTab=tab.id;await putJob(j);return {ok:true,tab:tab.id};}
-   if(msg.type==='send'){if(j.phase)throw Error('이미 전송 중입니다.');if(j.status==='staging'||!j.destinationTab)throw Error('먼저 플랫폼 페이지를 열어 주세요.');if(msg.phase!=='images'&&msg.phase!=='csv')throw Error('알 수 없는 전달 방식');if(msg.phase==='images'&&j.imagesSent)throw Error('이미 이미지 전달함. 중복 업로드 방지를 위해 사이트에서 확인하세요.');if(j.uncertainPhase===msg.phase)throw Error('이전 전달 결과를 확인할 수 없습니다. 사이트에서 중복 여부를 확인한 뒤 새 작업으로 진행하세요.');if(msg.phase==='csv'&&!j.imagesSent)throw Error('이미지를 먼저 전달하세요.');if(msg.phase==='csv'&&j.csvSent)throw Error('이미 CSV를 전달했습니다. 사이트에서 확인하세요.');const tab=await chrome.tabs.get(j.destinationTab);if(origin(tab.url)!==origin(PORTALS[j.platform]))throw Error('올바른 로그인·업로드 페이지가 필요합니다.');j.phase=msg.phase;j.uncertainPhase=msg.phase;await putJob(j);
-   try{const r=await chrome.tabs.sendMessage(j.destinationTab,{type:'stock-bridge-deliver',id:j.id,platform:j.platform,phase:msg.phase,files:j.files,csv:msg.phase==='csv'?j.csv:undefined});if(!r?.ok){if(r?.safeToRetry){const x=await readJob(j.id);x.uncertainPhase=null;await putJob(x);}throw Error(r?.error||'플랫폼 화면 응답 없음');}const latest=await readJob(j.id);latest[msg.phase==='images'?'imagesSent':'csvSent']=true;latest.phase=null;latest.uncertainPhase=null;await putJob(latest);return r;}catch(e){const latest=await readJob(j.id);latest.phase=null;await putJob(latest);throw e;}}
+   if(msg.type==='verifyAdobe'){
+     const st=await checkAdobeJob(j);
+     if(st.verified&&!j.imagesVerified){j.imagesVerified=true;await putJob(j);}
+     return {ok:true,status:st};
+   }
+   if(msg.type==='refreshAdobe'){
+     const st=await checkAdobeJob(j);
+     if(st.uploading||st.count!==st.expected||st.unique!==st.expected||!st.repeated)throw Error('업로드 중 또는 등록 수 불일치 상태에서는 새로고침하지 않습니다.');
+     await chrome.tabs.reload(j.destinationTab);
+     return {ok:true};
+   }
+   if(msg.type==='send'){if(j.phase)throw Error('이미 전송 중입니다.');if(j.status==='staging'||!j.destinationTab)throw Error('먼저 플랫폼 페이지를 열어 주세요.');if(msg.phase!=='images'&&msg.phase!=='csv')throw Error('알 수 없는 전달 방식');if(msg.phase==='images'&&j.imagesSent)throw Error('이미 이미지 전달함. 중복 업로드 방지를 위해 사이트에서 확인하세요.');if(j.uncertainPhase===msg.phase)throw Error('이전 전달 결과를 확인할 수 없습니다. 사이트에서 중복 여부를 확인한 뒤 새 작업으로 진행하세요.');if(msg.phase==='csv'&&!j.imagesSent)throw Error('이미지를 먼저 전달하세요.');if(msg.phase==='csv'&&j.csvSent)throw Error('이미 CSV를 전달했습니다. 사이트에서 확인하세요.');if(msg.phase==='csv'&&j.platform==='adobe'&&Number.isSafeInteger(j.adobeBaseline)&&!(await checkAdobeJob(j)).verified)throw Error('등록 개수 또는 중복 표시 확인이 끝나지 않았습니다.');const tab=await chrome.tabs.get(j.destinationTab);if(origin(tab.url)!==origin(PORTALS[j.platform]))throw Error('올바른 로그인·업로드 페이지가 필요합니다.');await transact(['jobs'],'readwrite',async t=>{const jobs=t.objectStore('jobs'),fresh=await req(jobs.get(j.id));if(fresh.phase||fresh.uncertainPhase===msg.phase||fresh[msg.phase==='images'?'imagesSent':'csvSent'])throw Error('이미 진행했거나 처리 중인 전송입니다.');fresh.phase=msg.phase;fresh.uncertainPhase=msg.phase;await req(jobs.put(fresh));});
+   try{const r=await chrome.tabs.sendMessage(j.destinationTab,{type:'stock-bridge-deliver',id:j.id,platform:j.platform,phase:msg.phase,language:j.language,files:j.files,csv:msg.phase==='csv'?j.csv:undefined});if(!r?.ok){if(r?.safeToRetry){const x=await readJob(j.id);x.uncertainPhase=null;await putJob(x);}throw Error(r?.error||'플랫폼 화면 응답 없음');}const latest=await readJob(j.id);latest[msg.phase==='images'?'imagesSent':'csvSent']=true;if(msg.phase==='images'&&j.platform==='adobe')latest.adobeBaseline=r.baseline;latest.phase=null;latest.uncertainPhase=null;await putJob(latest);return r;}catch(e){const latest=await readJob(j.id);latest.phase=null;await putJob(latest);throw e;}}
    if(msg.type==='clear'){if(j.phase)throw Error('전송 중에는 비울 수 없습니다.');await transact(['jobs','parts'],'readwrite',async t=>{for(let i=0;i<j.files.length;i++)await req(t.objectStore('parts').delete(partRange(j.id,i)));await req(t.objectStore('jobs').delete(j.id));});return {ok:true};}
  }
  if(msg.type==='readPart'&&sender.tab?.id===j.destinationTab&&origin(sender.url)===origin(PORTALS[j.platform])&&j.phase==='images'){

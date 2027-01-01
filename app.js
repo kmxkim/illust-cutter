@@ -92,6 +92,7 @@ const PLATFORM_CONFIG = {
 function applyPlatformMode(platform, reprocess = true) {
   if (processing) return;
   currentPlatform = platform === 'adobe' ? 'adobe' : 'miri';
+  if(inputMode==='photo'&&currentPlatform!=='adobe'){setInputMode('sheet');return;}
   const cfg = PLATFORM_CONFIG[currentPlatform];
   paddingVal.textContent = `${platformPadding(currentPlatform)} px`;
 
@@ -121,7 +122,12 @@ function applyPlatformMode(platform, reprocess = true) {
     smPlatform.dispatchEvent(new Event('change'));
   }
 
-  if (inputMode === 'element') {
+  if(inputMode==='photo'){
+    outputFormatSelect.value='jpg';outputFormatSelect.disabled=true;
+    outputSectionTitle.textContent='2. Adobe Stock 사진 규격 준비';
+    targetSizeGroup.classList.add('hidden');svgColorsGroup.classList.add('hidden');
+    specPills.innerHTML='<span class="pill ok">4–100MP</span><span class="pill ok">JPEG · sRGB</span><span class="pill ok">45MB 이하</span>';
+  }else if (inputMode === 'element') {
     outputFormatSelect.value = 'png';
     outputFormatSelect.options[0].textContent = 'PNG (투명 · sRGB)';
     outputFormatSelect.disabled = true;
@@ -144,36 +150,43 @@ document.querySelectorAll('.platform-tab').forEach((tab) => {
 
 function setInputMode(mode) {
   if (processing || mode === inputMode) return;
-  inputMode = mode === 'element' ? 'element' : 'sheet';
-  const isElement = inputMode === 'element';
+  inputMode = ['element','photo'].includes(mode) ? mode : 'sheet';
+  const isPhoto=inputMode==='photo',isElement=inputMode==='element';
   document.querySelectorAll('.input-mode').forEach(btn => {
     const active = btn.dataset.inputMode === inputMode;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', String(active));
   });
-  document.getElementById('splitSettings').classList.toggle('hidden', isElement);
+  document.getElementById('splitSettings').classList.toggle('hidden', isElement||isPhoto);
   document.querySelectorAll('.sheet-only').forEach(el => el.classList.toggle('hidden', isElement));
   document.getElementById('elementSettings').classList.toggle('hidden', !isElement);
-  document.getElementById('inputModeHint').textContent = isElement
+  document.getElementById('photoSettings').classList.toggle('hidden', !isPhoto);
+  outputFormatSelect.querySelector('option[value=jpg]').hidden=!isPhoto;
+  outputFormatSelect.querySelector('option[value=png]').hidden=isPhoto;
+  outputFormatSelect.querySelector('option[value=svg]').hidden=isPhoto;
+  if(!isPhoto&&outputFormatSelect.value==='jpg')outputFormatSelect.value='png';
+  if(!isPhoto)targetSizeGroup.classList.remove('hidden');
+  document.getElementById('inputModeHint').textContent = isPhoto ? '촬영한 사진의 규격을 확인하고 JPEG로 준비합니다.' : isElement
     ? '이미 분리한 투명 PNG를 1파일 → 1파일 규격 변환합니다.'
     : '원본 이미지 세트를 낱개 요소로 분리합니다.';
-  document.getElementById('dropTitle').textContent = isElement
+  document.getElementById('dropTitle').textContent = isPhoto ? '사진 JPG/JPEG 선택 (다중 선택)' : isElement
     ? '분리 완료 PNG 선택 (다중 선택)' : '3×3 이미지 파일 선택 (다중 선택 가능)';
-  document.getElementById('previewTitle').textContent = isElement ? '규격 변환 결과 미리보기' : '분리된 단일 요소 미리보기';
-  emptyState.innerHTML = isElement
+  document.getElementById('previewTitle').textContent = isPhoto ? '사진 스톡 미리보기' : isElement ? '규격 변환 결과 미리보기' : '분리된 단일 요소 미리보기';
+  emptyState.innerHTML = isPhoto ? '<h3>Adobe 사진 스톡 준비</h3><ul><li>JPEG 원본 구도와 픽셀 보존</li><li>4–100MP · 45MB 이하 · sRGB 검수</li><li>제목·키워드 및 일러업 자동 전달</li></ul>' : isElement
     ? '<div class="empty-icon">🖼️</div><h3>분리한 PNG를 그대로 다른 규격으로 변환</h3><ul><li>한 파일당 한 요소, 완전 투명한 여백만 크롭</li><li>부족한 해상도만 확대, 고품질 리샘플링</li><li>Adobe 규격에 맞는 파일명 및 내보내기</li></ul>'
     : sheetEmptyMarkup;
-  fileInput.accept = isElement ? 'image/png' : 'image/png,image/jpeg,image/webp';
-  processBtn.textContent = isElement ? '낱개 PNG 규격 변환' : '요소 분리 및 규격 변환';
-  outputFormatSelect.disabled = isElement;
-  if (isElement) {
+  fileInput.accept = isPhoto ? 'image/jpeg,.jpg,.jpeg' : isElement ? 'image/png' : 'image/png,image/jpeg,image/webp';
+  processBtn.textContent = isPhoto ? '사진 규격 확인 및 준비' : isElement ? '낱개 PNG 규격 변환' : '요소 분리 및 규격 변환';
+  outputFormatSelect.disabled = isElement||isPhoto;
+  if(isPhoto){applyPlatformMode('adobe',false);}
+  else if (isElement) {
     outputFormatSelect.value = 'png';
     applyPlatformMode('adobe', false);
   } else applyPlatformMode(currentPlatform, false);
   processBtn.disabled = sourceImages.length === 0 || sourceMode !== inputMode;
   if (sourceMode !== inputMode || !sourceImages.length) {
     sourceInfo.classList.add('hidden');
-    statusText.textContent = isElement ? '분리 완료 PNG 또는 miri 폴더를 선택하세요. 기존 결과는 새 파일 선택 전까지 유지됩니다.' : '그리드 원본 이미지를 선택하세요.';
+    statusText.textContent = isPhoto ? 'JPG/JPEG 사진 또는 사진 폴더를 선택하세요.' : isElement ? '분리 완료 PNG 또는 miri 폴더를 선택하세요. 기존 결과는 새 파일 선택 전까지 유지됩니다.' : '그리드 원본 이미지를 선택하세요.';
   } else sourceInfo.classList.remove('hidden');
 }
 document.querySelectorAll('.input-mode').forEach(btn => btn.addEventListener('click', () => setInputMode(btn.dataset.inputMode)));
@@ -237,7 +250,7 @@ fileInput.addEventListener('change', (e) => {
 
 folderInput.addEventListener('change', trackWork(async (e) => {
   if (processing) return;
-  if (inputMode === 'element') {
+  if (inputMode === 'element'||inputMode==='photo') {
     const files = Array.from(e.target.files || []).filter(f => f.webkitRelativePath.split('/').length <= 2);
     e.target.value = '';
     return loadImageFiles(files);
@@ -280,6 +293,13 @@ function readFileAsImage(file) {
 
 const loadImageFiles = trackWork(async function(fileList) {
   if (processing) return;
+  if(inputMode==='photo'){
+    const photos=Array.from(fileList).filter(f=>/\.jpe?g$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+    if(!photos.length){alert('JPG/JPEG 사진을 선택하세요.');return;}
+    sourceImages=photos.map(file=>({file,baseName:file.name.replace(/\.jpe?g$/i,'')}));sourceMode='photo';
+    sourceInfo.classList.remove('hidden');sourceInfo.textContent='사진 JPEG: '+photos.length+'개 · 원본 구도 유지';processBtn.disabled=false;
+    return processAll();
+  }
   if (inputMode === 'element') {
     const pngs = Array.from(fileList).filter(f => /\.png$/i.test(f.name))
       .sort((a,b) => a.name.localeCompare(b.name, undefined, {numeric:true}));
@@ -327,6 +347,7 @@ processBtn.addEventListener('click', processAll);
 async function processAll() {
   if (sourceImages.length === 0 || sourceMode !== inputMode || processing) return;
   if (processBtn.disabled) return;
+  if(inputMode==='photo')return processStockPhotos();
   if (inputMode === 'element') return processExistingElements();
   processing = true;
 
@@ -523,6 +544,92 @@ async function processExistingElements(){
   const warnings=resultsGrid.querySelectorAll('.spec-badge.warn').length;
   statusText.textContent=`완료 ${processedItems.length}/${sourceImages.length}개 · 확대 ${up}개 · 크롭 크기 유지 ${processedItems.length-up}개`+
     (warnings?` · 규격 검수 ${warnings}개`:'')+(errors.length?` · 실패 ${errors.length}개: ${errors.join(' / ')}`:'');
+}
+
+// Stock photo output: never crop or upscale. Keep compressed JPEG scan data when
+// the source is already sRGB and upright; otherwise convert through an sRGB canvas.
+const photoSRGB=Uint8Array.from(atob('AAACTGxjbXMEQAAAbW50clJHQiBYWVogB+sAAQABAAUABgAEYWNzcEFQUEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y1sY21zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALZGVzYwAAAQgAAAA2Y3BydAAAAUAAAABMd3RwdAAAAYwAAAAUY2hhZAAAAaAAAAAsclhZWgAAAcwAAAAUYlhZWgAAAeAAAAAUZ1hZWgAAAfQAAAAUclRSQwAAAggAAAAgZ1RSQwAAAggAAAAgYlRSQwAAAggAAAAgY2hybQAAAigAAAAkbWx1YwAAAAAAAAABAAAADGVuVVMAAAAaAAAAHABzAFIARwBCACAAYgB1AGkAbAB0AC0AaQBuAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAADAAAAAcAE4AbwAgAGMAbwBwAHkAcgBpAGcAaAB0ACwAIAB1AHMAZQAgAGYAcgBlAGUAbAB5WFlaIAAAAAAAAPbWAAEAAAAA0y1zZjMyAAAAAAABDEIAAAXe///zJQAAB5MAAP2Q///7of///aIAAAPcAADAblhZWiAAAAAAAABvoAAAOPUAAAOQWFlaIAAAAAAAACSfAAAPhAAAtsNYWVogAAAAAAAAYpcAALeHAAAY2XBhcmEAAAAAAAMAAAACZmYAAPKnAAANWQAAE9AAAApbY2hybQAAAAAAAwAAAACj1wAAVHsAAEzNAACZmgAAJmYAAA9c'),c=>c.charCodeAt(0));
+const jpegText=a=>new TextDecoder('latin1').decode(a);
+function jpegSegments(bytes) {
+ if(bytes[0]!==255||bytes[1]!==216)throw Error('정상 JPEG 파일이 아닙니다.');
+ let pos=2,segments=[],width=0,height=0;
+ while(pos+4<=bytes.length){
+  const start=pos;
+  if(bytes[pos++]!==255)throw Error('JPEG 헤더 오류');
+  while(bytes[pos]===255)pos++;
+  const marker=bytes[pos++];
+  if(marker===218)return {segments,scan:bytes.subarray(start),width,height};
+  const len=(bytes[pos]<<8)|bytes[pos+1],end=pos+len;
+  if(len<2||end>bytes.length)throw Error('JPEG 헤더 길이 오류');
+  const data=bytes.subarray(pos+2,end);
+  if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker)){height=(data[1]<<8)|data[2];width=(data[3]<<8)|data[4];}
+  segments.push({marker,data,raw:bytes.subarray(start,end)});pos=end;
+ }
+ throw Error('JPEG 이미지 데이터 없음');
+}
+function jpegExif(data) {
+ if(jpegText(data.subarray(0,6))!=='Exif\x00\x00')return {};
+ try{
+   const v=new DataView(data.buffer,data.byteOffset+6,data.byteLength-6),le=v.getUint16(0)===0x4949;
+   if(v.getUint16(2,le)!==42)return {};
+   function tags(off){const n=v.getUint16(off,le),out={};for(let i=0;i<n;i++){const p=off+2+i*12,tag=v.getUint16(p,le),type=v.getUint16(p+2,le),count=v.getUint32(p+4,le);if(count===1&&(type===3||type===4))out[tag]=type===3?v.getUint16(p+8,le):v.getUint32(p+8,le);}return out;}
+   const a=tags(v.getUint32(4,le)),b=a[0x8769]?tags(a[0x8769]):{};
+   return {orientation:a[0x112]||1,srgb:b[0xA001]===1};
+ }catch(e){return {orientation:0,srgb:false};}
+}
+function jpegICC(segments){
+ const chunks=segments.filter(s=>s.marker===226&&jpegText(s.data.subarray(0,12))==='ICC_PROFILE\x00').map(s=>s.data);
+ if(!chunks.length)return null;
+ chunks.sort((a,b)=>a[12]-b[12]);
+ if(chunks.length!==chunks[0][13]||chunks.some((a,i)=>a[12]!==i+1||a[13]!==chunks.length))return new Uint8Array();
+ const p=new Uint8Array(chunks.reduce((n,a)=>n+a.length-14,0));let off=0;for(const a of chunks){p.set(a.subarray(14),off);off+=a.length-14;}return p;
+}
+function iccIsSRGB(p){
+ if(!p||p.length<132)return false;
+ try{
+  const v=new DataView(p.buffer,p.byteOffset,p.byteLength),n=v.getUint32(128);
+  for(let i=0;i<n;i++){const off=132+i*12;if(jpegText(p.subarray(off,off+4))!=='desc')continue;const a=v.getUint32(off+4),size=v.getUint32(off+8);if(a+size>p.length)return false;
+   let label='';
+   if(jpegText(p.subarray(a,a+4))==='desc')label=jpegText(p.subarray(a+12,a+12+v.getUint32(a+8)));
+   if(jpegText(p.subarray(a,a+4))==='mluc')label=new TextDecoder('utf-16be').decode(p.subarray(a+v.getUint32(a+24),a+v.getUint32(a+24)+v.getUint32(a+20)));
+   return /^sRGB(?:\s|$|[-_])/i.test(label.trim());
+  }
+ }catch(e){}
+ return false;
+}
+function withPhotoICC(parsed,profile=photoSRGB){
+ // JPEG APP2 ICC chunks: retain the compressed scan, strip EXIF/XMP/IPTC/GPS.
+ const parts=[Uint8Array.of(255,216),...parsed.segments.filter(s=>s.marker===224).map(s=>s.raw)],chunkSize=65519,count=Math.ceil(profile.length/chunkSize);
+ for(let i=0;i<count;i++){const payload=profile.subarray(i*chunkSize,(i+1)*chunkSize),len=16+payload.length,head=new Uint8Array(18);head.set([255,226,len>>8,len&255]);head.set(new TextEncoder().encode('ICC_PROFILE\x00'),4);head[16]=i+1;head[17]=count;parts.push(head,payload);}
+ for(const s of parsed.segments)if(s.marker===238||s.marker<224||s.marker>239&&s.marker!==254)parts.push(s.raw);
+ parts.push(parsed.scan);return new Blob(parts,{type:'image/jpeg'});
+}
+async function prepareStockPhoto(file,name) {
+ const original=jpegSegments(new Uint8Array(await file.arrayBuffer())),mp=original.width*original.height;
+ if(mp<4000000||mp>100000000)throw Error('4–100MP 규격 필요 · '+(mp/1000000).toFixed(2)+'MP (원본 확대·축소하지 않음)');
+ const exif=jpegExif(original.segments.find(s=>s.marker===225&&jpegText(s.data.subarray(0,6))==='Exif\x00\x00')?.data||new Uint8Array());
+ const icc=jpegICC(original.segments),known=icc?iccIsSRGB(icc):exif.srgb;
+ let blob,width=original.width,height=original.height,converted=false;
+ if(known&&(exif.orientation===undefined||exif.orientation===1)){const decoded=await createImageBitmap(file);try{if(decoded.width!==width||decoded.height!==height)throw Error('JPEG 원본 방향 확인 필요');}finally{decoded.close();}blob=withPhotoICC(original,icc||photoSRGB);}
+ else{
+  const image=await createImageBitmap(file),canvas=document.createElement('canvas');
+  try{width=image.width;height=image.height;canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d',{alpha:false,colorSpace:'srgb'});ctx.drawImage(image,0,0);const raw=await new Promise((ok,no)=>canvas.toBlob(b=>b?ok(b):no(Error('JPEG 변환 실패')),'image/jpeg',0.98));blob=withPhotoICC(jpegSegments(new Uint8Array(await raw.arrayBuffer())));converted=true;}finally{image.close();canvas.width=canvas.height=0;}
+ }
+ if(blob.size>45000000)throw Error('45MB 초과 · 원본 보정 후 다시 선택하세요.');
+ return {name,sourceName:file.name,format:'jpg',blob,url:URL.createObjectURL(blob),width,height,sizeBytes:blob.size,platform:'adobe',quality:{photo:true,srgb:true,converted}};
+}
+async function processStockPhotos(){
+ processing=true;processBtn.disabled=saveToFolderBtn.disabled=downloadAllBtn.disabled=true;
+ processedItems.forEach(i=>URL.revokeObjectURL(i.url));processedItems=[];document.getElementById('folderSaveStatus').textContent='';
+ const used=new Set(),errors=[];
+ for(let n=0;n<sourceImages.length;n++){
+  const file=sourceImages[n].file;statusText.textContent='['+(n+1)+'/'+sourceImages.length+'] '+file.name+' 사진 규격 확인 중…';
+  const stem=file.name.replace(/\.jpe?g$/i,'').replace(/[^\p{L}\p{N} _.-]/gu,' ').trim()||'photo';let name=stem.slice(0,26)+'.jpg',i=2;while(used.has(name.toLowerCase())){const suffix='_'+i++;name=stem.slice(0,26-suffix.length)+suffix+'.jpg';}used.add(name.toLowerCase());
+  try{processedItems.push(await prepareStockPhoto(file,name));}catch(e){errors.push(file.name+': '+e.message);}
+ }
+ renderResults();processing=false;processBtn.disabled=false;saveToFolderBtn.disabled=downloadAllBtn.disabled=!processedItems.length;
+ downloadAllBtn.textContent='전체 ZIP ('+processedItems.length+'개)';
+ statusText.textContent='사진 '+processedItems.length+'/'+sourceImages.length+'개 준비 완료 · 원본 해상도 유지'+(errors.length?' · 규격 미충족 '+errors.length+'개: '+errors.join(' / '):'');
 }
 function findSmartGridCuts(img, cols, rows, tolerance) {
   const w = img.width;
@@ -760,14 +867,15 @@ function renderResults() {
     const mp = (item.width * item.height) / 1000000;
     const isSvg = item.format === 'svg';
     const isAdobe = (item.platform || currentPlatform) === 'adobe';
-    const isSpecOk = isSvg
+    const isPhoto=item.format==='jpg';
+    const isSpecOk = isPhoto ? mp>=4&&mp<=100&&item.sizeBytes<=45000000&&item.quality?.srgb : isSvg
       ? item.sizeBytes <= 150 * 1024 && longSide <= 6000
       : isAdobe
         ? mp >= 5.0 && mp <= 100.0 && item.sizeBytes <= 45000000 && shortSide >= (item.quality?.minSide || 1) && item.quality?.transparent
         : shortSide >= (item.quality?.minSide || 700) && longSide <= 9800 && item.sizeBytes <= 50 * 1024 * 1024 && item.dpi >= 120 && item.quality?.transparent;
     const badgeText = isSpecOk
       ? (isAdobe && !isSvg ? `${mp.toFixed(1)} MP · 규격 충족` : '규격 충족')
-      : isSvg
+      : isPhoto ? '사진 규격 확인' : isSvg
         ? '150KB 초과'
         : isAdobe
           ? !item.quality?.transparent ? '투명도 확인' : shortSide < (item.quality?.minSide || 1) ? '짧은 변 부족' : mp < 5 ? `5MP 미만 (${mp.toFixed(1)} MP)` : '규격 확인'
@@ -786,11 +894,11 @@ function renderResults() {
           <span class="item-filename"></span>
           <span class="spec-badge ${isSpecOk ? 'pass' : 'warn'}">${badgeText}</span>
         </div>
-        <div class="item-dims">${item.width} × ${item.height} px · ${sizeKB} KB · ${isSvg ? '벡터 SVG' : `${dpiLabel}dpi 투명 PNG`}</div>
+        <div class="item-dims">${item.width} × ${item.height} px · ${sizeKB} KB · ${isPhoto?'JPEG · sRGB':isSvg ? '벡터 SVG' : `${dpiLabel}dpi 투명 PNG`}</div>
         <div class="review-flags"></div>
         <div class="item-actions">
           ${item.source?.opts.removeBg ? '<button class="btn-sm refine-one">정밀 보정</button>' : ''}
-          <button class="btn-sm download-one">${isSvg ? 'SVG' : 'PNG'} 다운로드</button>
+          <button class="btn-sm download-one">${isPhoto?'JPEG':isSvg ? 'SVG' : 'PNG'} 다운로드</button>
         </div>
       </div>
     `;
@@ -798,6 +906,7 @@ function renderResults() {
     card.querySelector('.item-filename').textContent = item.name;
     card.querySelector('img').alt = item.name;
     const notes = [];
+    if(isPhoto)notes.push(item.quality.converted?'원본 구도·해상도 유지 · sRGB 고화질 변환':'JPEG 압축 이미지 데이터 유지 · sRGB · 위치 메타 제거');
     if (item.quality?.resizeOnly) {
       notes.push(`원본 ${item.quality.originalW}×${item.quality.originalH}px · 크롭 ${item.quality.cropW}×${item.quality.cropH}px · 여백 ${item.quality.padding}px · ${item.quality.upscaled ? '필요 해상도 확대' : '크롭 크기 유지'}`);
       if (item.sourceName !== item.name) notes.push('원본 파일명: ' + item.sourceName);
@@ -888,7 +997,7 @@ downloadAllBtn.addEventListener('click', trackWork(async () => {
   const url = URL.createObjectURL(content);
   const a = document.createElement('a');
   a.href = url;
-  a.download = processedItems.some(i=>i.quality?.resizeOnly)
+  a.download = processedItems.every(i=>i.format==='jpg')?'adobe_stock_photos.zip':processedItems.some(i=>i.quality?.resizeOnly)
     ? `${processedItems[0]?.platform || 'stock'}_converted_elements.zip`
     : `${(prefixInput.value || 'miricanvas_elements').trim()}_png_set.zip`;
   a.click();
@@ -1030,7 +1139,7 @@ function crc32(bytes) {
  const cap=m=>m==='miri'?25:49;
  const get=(name,m=mode(),lang=language(m))=>library[name]?.[slot(m,lang)]||{title:'',keywords:[]};
  const put=(name,m,v,lang=language(m))=>{if(!Object.prototype.hasOwnProperty.call(library,name))library[name]={};library[name][slot(m,lang)]=v;};
- const validate=(v,m,lang=language(m))=>{if(!v.title.trim()||!v.keywords.length)return '제목 또는 키워드 누락';if(v.keywords.length>cap(m))return '키워드 최대 '+cap(m)+'개 초과';if(v.keywords.some(k=>k.length>50||/[,\r\n]/.test(k)))return '키워드 길이 또는 쉼표 확인';if(m==='miri'&&(Array.from(v.title).length>100||!/^[\p{L}\p{N} ]+$/u.test(v.title)))return '제목 100자 이내, 특수기호 제외';if(m==='adobe'&&(Array.from(v.title).length>70||/[,\r\n]/.test(v.title)))return '제목 70자 이내, 쉼표 제외';if(m==='adobe'&&lang==='en'&&/[가-힣]/.test(v.title+' '+v.keywords.join(' ')))return '영어 선택 상태 · 한국어 메타데이터 확인';if(m==='adobe'&&lang==='ko'&&!/[가-힣]/.test(v.title))return '한국어 선택 상태 · 제목 언어 확인';return '';};
+ const validate=(v,m,lang=language(m))=>{if(!v.title.trim()||!v.keywords.length)return '제목 또는 키워드 누락';if(m==='adobe'&&v.keywords.length<5)return 'Adobe 키워드 최소 5개 필요';if(v.keywords.length>cap(m))return '키워드 최대 '+cap(m)+'개 초과';if(v.keywords.some(k=>k.length>50||/[,\r\n]/.test(k)))return '키워드 길이 또는 쉼표 확인';if(m==='miri'&&(Array.from(v.title).length>100||!/^[\p{L}\p{N} ]+$/u.test(v.title)))return '제목 100자 이내, 특수기호 제외';if(m==='adobe'&&(Array.from(v.title).length>70||/[,\r\n]/.test(v.title)))return '제목 70자 이내, 쉼표 제외';if(m==='adobe'&&lang==='en'&&/[가-힣]/.test(v.title+' '+v.keywords.join(' ')))return '영어 선택 상태 · 한국어 메타데이터 확인';if(m==='adobe'&&lang==='ko'&&!/[가-힣]/.test(v.title))return '한국어 선택 상태 · 제목 언어 확인';return '';};
  const progress=()=>{const n=processedItems.length,ready=processedItems.filter(i=>!validate(get(i.name),mode())).length;const el=$('smProgress');el.textContent=ready+'/'+n+'개'+(n>ready?' · '+(n-ready)+'개 누락':'');el.setAttribute('aria-label',ready+' / '+n+'개 메타데이터 완료');el.dataset.ready=String(n>0&&ready===n);el.dataset.incomplete=String(n>ready);return {ready,n};};
  const syncLanguage=()=>{const m=mode(),l=$('smLanguage');l.value=language(m);l.disabled=m==='miri';$('smPlatformLabel').textContent=(m==='miri'?'미리캔버스':'Adobe Stock')+' · 메타데이터 언어';$('smReuse').hidden=!(m==='adobe'&&language(m)==='ko');};
   const download=(data,name,type)=>{const b=data instanceof Blob?data:new Blob([data],{type}),u=URL.createObjectURL(b),a=E('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
@@ -1086,12 +1195,12 @@ function crc32(bytes) {
   if(prior){let priorData;try{priorData=JSON.parse(await prior.text());}catch(e){}if(priorData?.illuyo?.batch!==fingerprint||priorData?.illuyo?.platform!==m||priorData?.illuyo?.language!==lang)throw Error('기존 메타데이터 파일을 보호합니다: '+jsonName);}
   const oldCsv=await existingFile(saved.dir,csvName);
   if(oldCsv&&!prior)throw Error('기존 CSV 보호: '+csvName);
-  const complete=ready===saved.files.length&&saved.files.every(f=>f.item.format==='png');
+  const complete=ready===saved.files.length&&saved.files.every(f=>f.item.format==='png'||m==='adobe'&&f.item.format==='jpg');
   const record={version:1,library:subset,illuyo:{batch:fingerprint,platform:m,language:lang,ready,total:saved.files.length,files:saved.files.map(f=>({name:f.item.name,sha256:f.hash})),csv:complete?csvName:null}};
   // A partial checkpoint remains usable via JSON import; don't create misleading partial upload CSVs.
   await writeFolderFile(saved.dir,jsonName,JSON.stringify(record,null,2));
   if(complete)await writeFolderFile(saved.dir,csvName,encode(rows));
-  document.getElementById('folderSaveStatus').textContent='✓ '+saved.files.length+'개 PNG · 메타 '+ready+'/'+saved.files.length+' · '+saved.dir.name+(complete?' · CSV 저장':' · JSON 저장');
+  document.getElementById('folderSaveStatus').textContent='✓ '+saved.files.length+'개 파일 · 메타 '+ready+'/'+saved.files.length+' · '+saved.dir.name+(complete?' · CSV 저장':' · JSON 저장');
   return {ready,complete};
  };
  $('smSaveFolder').onclick=trackWork(async()=>{
@@ -1116,10 +1225,10 @@ function crc32(bytes) {
  });
  bridgeSend({type:'ping'}).then(()=>{const e=$('smBridgeStatus');e.textContent='● 연결됨';e.dataset.connected='true';e.title='일러업 연결됨';},()=>{const e=$('smBridgeStatus');e.textContent='● 미연결';e.dataset.connected='false';e.title='Chrome 일러업 확장 설치 상태 확인';});
  const base64Chunk=a=>{let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(s);};
- function uploadName(original,sha256,platform){
+ function uploadName(original,sha256,platform,format='png'){
    let stem=base(original).normalize('NFKC').replace(/[^\p{L}\p{N} _.-]+/gu,' ').replace(/\.{2,}/g,' ').trim().replace(/^\.+/,'').trim();
    if(platform==='adobe')stem=stem.replace(/[^A-Za-z0-9 _.-]/g,' ').trim();
-   stem=stem||'element';const suffix='-'+sha256.slice(0,8)+'.png';
+   stem=stem||'element';const suffix='-'+sha256.slice(0,8)+(format==='jpg'?'.jpg':'.png');
    return Array.from(stem).slice(0,(platform==='adobe'?30:160)-suffix.length).join('').trimEnd()+suffix;
  }
  $('smSendUpload').onclick=async()=>{
@@ -1130,7 +1239,9 @@ function crc32(bytes) {
    const m=mode(),lang=language(m),items=processedItems.slice(),metadata=items.map(i=>get(i.name,m,lang));if(!items.length)throw Error('먼저 요소 분리 및 규격 변환을 완료하세요.');if(items.length>100)throw Error('한 번에 100개 이하로 나누어 주세요.');
    const invalid=items.map((i,n)=>({name:i.name,error:validate(metadata[n],m,lang)})).filter(i=>i.error);
    if(invalid.length)throw Error(invalid.length+'개 메타데이터 확인 필요 · '+invalid[0].name+': '+invalid[0].error);
+   const photo=items.every(i=>i.format==='jpg');if(items.some(i=>i.format==='jpg')&&!photo)throw Error('사진과 PNG 요소는 별도 작업으로 전달하세요.');
    for(const i of items){const w=i.width,h=i.height,short=Math.min(w,h),long=Math.max(w,h);
+    if(photo){if(m!=='adobe'||i.platform!=='adobe'||!i.quality?.srgb||w*h<4000000||w*h>100000000||i.blob.size>45000000)throw Error(i.name+': 사진 JPEG 규격 미충족');continue;}
     if(i.platform!==m||i.format!=='png'||!i.quality?.transparent)throw Error(i.name+': 선택 플랫폼의 투명 PNG로 다시 변환하세요.');
     if(m==='adobe'&&(w*h<5000000||w*h>100000000||short<1600||i.blob.size>45000000))throw Error(i.name+': Adobe 출력 규격 미충족');
     if(m==='miri'&&(short<700||long>9800||i.dpi<120||i.blob.size>50*1024*1024))throw Error(i.name+': 미리캔버스 출력 규격 미충족');
@@ -1139,14 +1250,15 @@ function crc32(bytes) {
    if(items.some((i,n)=>JSON.stringify(get(i.name,m,lang))!==JSON.stringify(metadata[n])))throw Error('메타데이터가 변경되었습니다. 일러업 전달을 다시 눌러 주세요.');
    const checkpoint=await saveMetadataCheckpoint(saved,lang,metadata);if(!checkpoint.complete)throw Error('메타데이터 파일 저장을 완료해 주세요.');
    const ping=await bridgeSend({type:'ping'});
+   if(photo&&!ping.stockPhoto)throw Error('사진 업로드는 일러업 0.1.3 이상이 필요합니다.');
    if(m==='adobe'&&lang==='ko'&&!ping.metadataLanguage)throw Error('한국어 Adobe 업로드는 일러업 0.1.1 이상이 필요해요. IceCream Pull 후 확장을 새로고침해 주세요.');
    const rows=[m==='miri'?['fileName','uniqueId','elementName','keywords','tier','contentType']:['Filename','Title','Keywords','Category','Releases']];
    const files=[],seen=new Set(),hashes=new Set();
-   for(let n=0;n<items.length;n++){const i=items[n],v=metadata[n];msg('업로드 파일 확인 중 '+(n+1)+'/'+items.length,'busy');const sha256=saved.files[n].hash,name=uploadName(i.name,sha256,m);if(seen.has(name.toLowerCase())||hashes.has(sha256))throw Error('중복 이미지 파일: '+i.name);seen.add(name.toLowerCase());hashes.add(sha256);
+   for(let n=0;n<items.length;n++){const i=items[n],v=metadata[n];msg('업로드 파일 확인 중 '+(n+1)+'/'+items.length,'busy');const sha256=saved.files[n].hash,name=uploadName(i.name,sha256,m,i.format);if(seen.has(name.toLowerCase())||hashes.has(sha256))throw Error('중복 이미지 파일: '+i.name);seen.add(name.toLowerCase());hashes.add(sha256);
     files.push({name,sourceName:i.name,width:i.width,height:i.height,size:i.blob.size,sha256,title:v.title,keywords:v.keywords});
     rows.push(m==='miri'?[base(name),'',v.title,v.keywords.join(','),'Premium','PNG element']:[name,v.title,v.keywords.join(','),'','']);
    }
-   const id=crypto.randomUUID();await bridgeSend({type:'begin',manifest:{version:1,id,platform:m,language:lang,files,csv:encode(rows)}});const chunk=512*1024;
+   const id=crypto.randomUUID();await bridgeSend({type:'begin',manifest:{version:1,id,platform:m,language:lang,contentKind:photo?'photo':'illustration',files,csv:encode(rows)}});const chunk=512*1024;
    for(let n=0;n<items.length;n++){const i=items[n];msg('일러업 전달 중 '+(n+1)+'/'+items.length+' · '+i.name,'busy');
     const file=saved.files[n].file;for(let offset=0;offset<file.size;offset+=chunk){const data=new Uint8Array(await file.slice(offset,offset+chunk).arrayBuffer());await bridgeSend({type:'part',id,index:n,offset,base64:base64Chunk(data)});}
    }

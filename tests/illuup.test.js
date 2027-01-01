@@ -31,3 +31,14 @@ const review=vm.createContext({URLSearchParams,location:{search:'?id=job'},confi
 }}}});
 vm.runInContext(source('review.js'),review);
 (async()=>{await new Promise(resolve=>setImmediate(resolve));fields.get('images').onclick();await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(calls,['inspect','send:images','verifyAdobe','verifyAdobe','refreshAdobe','verifyAdobe','send:csv','inspect']);assert.equal(job.csvSent,true);assert.equal(fields.get('images').disabled,true);console.log('PASS: send PNG once, wait for upload, refresh duplicate display once, then CSV once');})().catch(e=>{console.error(e);process.exitCode=1;});
+const worker=vm.createContext({console,chrome:{runtime:{onMessageExternal:{addListener(){}},onMessage:{addListener(){}}}}});
+vm.runInContext(source('worker.js'),worker);
+const photoManifest={version:1,id:'00000000-0000-4000-8000-000000000001',platform:'adobe',language:'ko',contentKind:'photo',files:[{name:'test-photo.jpg',width:2400,height:1800,size:1234,sha256:'a'.repeat(64),title:'파란색 사진',keywords:['사진','파랑','배경','색상','테스트']}]};
+worker.manifest=photoManifest;
+photoManifest.csv=vm.runInContext('expectedCSV(manifest)',worker);
+assert.equal(vm.runInContext('validateManifest(manifest)',worker),1234);
+worker.manifest={...photoManifest,platform:'miri'};
+assert.throws(()=>vm.runInContext('validateManifest(manifest)',worker),/콘텐츠 유형/);
+worker.manifest={...photoManifest,files:[{...photoManifest.files[0],width:100,height:100}]};
+assert.throws(()=>vm.runInContext('validateManifest(manifest)',worker),/Adobe 출력 규격/);
+console.log('PASS: Adobe JPEG manifest accepted at 4.32MP, Miri JPEG and tiny photo blocked');

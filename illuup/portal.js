@@ -31,10 +31,10 @@ async function deliver(m){
    let input,baseline=null;
    if(m.platform==='miri'){if(!/\/element\/upload\/?$/.test(location.pathname)||!document.body.innerText.includes('단일 요소 업로드'))throw Error('미리캔버스 단일 요소 업로드 화면을 열어 주세요.');input=uniqueInputs('input[type="file"][multiple]');}
    else{const st=adobeStatus();if(st.uploading)throw Error('Adobe에서 현재 업로드가 진행 중입니다. 완료 후 다시 확인하세요.');input=await findAdobeInput('input[type="file"][multiple][accept*="png" i],input[type="file"][multiple][accept*="image" i]');const opened=adobeStatus();if(opened.uploading||opened.count===null)throw Error('Adobe 신규 목록에서 파일 유형 전체를 선택해 주세요.');baseline=opened.count;}
-   const files=[];for(let i=0;i<m.files.length;i++){const f=m.files[i],parts=[];for(let offset=0;offset<f.size;offset+=CHUNK){const r=await send({type:'readPart',id:m.id,index:i,offset});parts.push(Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0)));}const file=new File(parts,f.name,{type:'image/png'});if(file.size!==f.size)throw Error('파일 크기 불일치: '+f.name);files.push(file);}
+   const files=[];for(let i=0;i<m.files.length;i++){const f=m.files[i],parts=[];for(let offset=0;offset<f.size;offset+=CHUNK){const r=await send({type:'readPart',id:m.id,index:i,offset});parts.push(Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0)));}const file=new File(parts,f.name,{type:m.contentKind==='photo'?'image/jpeg':'image/png'});if(file.size!==f.size)throw Error('파일 크기 불일치: '+f.name);files.push(file);}
    if(!input.isConnected||input.files?.length)throw Error('업로드 입력란이 변경되었습니다. 다시 확인하세요.');
    if(m.platform==='adobe'){const current=adobeStatus();if(current.uploading||current.count!==baseline)throw Error('다른 업로드 작업이 시작됐습니다. 기존 작업 확인 후 다시 진행하세요.');}
-   dispatched=true;attachFiles(input,files,m.platform);return {ok:true,baseline,notice:files.length+'개 PNG 전달 · 사이트 등록 완료 확인 중'};
+   dispatched=true;attachFiles(input,files,m.platform);return {ok:true,baseline,notice:files.length+'개 '+(m.contentKind==='photo'?'JPEG':'PNG')+' 전달 · 사이트 등록 완료 확인 중'};
  }
  if(m.phase==='csv'){
    if(m.platform==='miri'&&!/\/element\/to-do\/?$/.test(location.pathname))throw Error('파일 업로드 완료 후 제출 예정 화면을 열어 주세요.');

@@ -169,8 +169,7 @@ function setInputMode(mode) {
   document.getElementById('inputModeHint').textContent = isPhoto ? '실사·AI 사진을 JPEG로 규격 변환합니다.' : isElement
     ? '이미 분리한 투명 PNG를 1파일 → 1파일 규격 변환합니다.'
     : '원본 이미지 세트를 낱개 요소로 분리합니다.';
-  document.getElementById('dropTitle').textContent = isPhoto ? '사진 JPG/PNG/WebP 선택 (다중 선택)' : isElement
-    ? '분리 완료 PNG 선택 (다중 선택)' : '3×3 이미지 파일 선택 (다중 선택 가능)';
+  document.getElementById('dropTitle').textContent = isPhoto ? '사진 선택' : isElement ? 'PNG 선택' : '이미지 선택';
   document.getElementById('previewTitle').textContent = isPhoto ? '사진 스톡 미리보기' : isElement ? '규격 변환 결과 미리보기' : '분리된 단일 요소 미리보기';
   emptyState.innerHTML = isPhoto ? '<h3>Adobe 사진 스톡 준비</h3><ul><li>원본 구도와 비율 유지 · 최대 4배 확대</li><li>4–100MP · 45MB 이하 · JPEG sRGB</li><li>제목·키워드 및 일러업 자동 전달</li></ul>' : isElement
     ? '<div class="empty-icon">🖼️</div><h3>분리한 PNG를 그대로 다른 규격으로 변환</h3><ul><li>한 파일당 한 요소, 완전 투명한 여백만 크롭</li><li>부족한 해상도만 확대, 고품질 리샘플링</li><li>Adobe 규격에 맞는 파일명 및 내보내기</li></ul>'
@@ -380,7 +379,7 @@ async function processAll() {
   try {
   for (let fIdx = 0; fIdx < sources.length; fIdx++) {
     const { img, baseName } = sources[fIdx];
-    const filePrefix = isBatch ? baseName : (customPrefix || 'element');
+    const filePrefix = isBatch ? baseName : (customPrefix || baseName || 'element');
     const { yCuts, xCutsPerRow } = findSmartGridCuts(img, cols, rows, tolerance);
 
     statusText.textContent = `[${fIdx + 1}/${sources.length}] ${baseName} 분리 및 ${outputFormat.toUpperCase()} (${dpi}dpi) 변환 중...`;
@@ -1028,7 +1027,7 @@ downloadAllBtn.addEventListener('click', trackWork(async () => {
   a.href = url;
   a.download = processedItems.every(i=>i.format==='jpg')?'adobe_stock_photos.zip':processedItems.some(i=>i.quality?.resizeOnly)
     ? `${processedItems[0]?.platform || 'stock'}_converted_elements.zip`
-    : `${(prefixInput.value || 'miricanvas_elements').trim()}_png_set.zip`;
+    : `${(sourceImages.length === 1 ? (prefixInput.value.trim() || sourceImages[0].baseName || 'stock_elements') : 'stock_elements')}_png_set.zip`;
   a.click();
   URL.revokeObjectURL(url);
 

@@ -69,6 +69,18 @@ body {
   font-weight: 700;
 }
 
+.brand-category {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  background: #f0d8dc;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+
 .brand p {
   font-size: 13px;
   color: var(--muted);
@@ -184,37 +196,43 @@ body {
   color: var(--text);
 }
 
-.dropzone {
-  display: block;
-  border: 2px dashed var(--border);
-  border-radius: 12px;
-  padding: 24px 16px;
+.upload-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.upload-actions .dropzone,
+.upload-actions .upload-folder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 42px;
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 13px;
+  font-weight: 700;
   text-align: center;
+  border-radius: 8px;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.dropzone {
+  border: 1px dashed var(--primary);
+  background: var(--surface);
+  color: var(--primary);
   transition: border-color 0.15s, background 0.15s;
 }
 
 .dropzone:hover,
 .dropzone.dragover {
   border-color: var(--primary);
-  background: rgba(99, 102, 241, 0.08);
+  background: #f0d8dc;
 }
 
-.dropzone-inner .icon {
-  font-size: 28px;
-  margin-bottom: 6px;
-}
-
-.dropzone-inner strong {
-  display: block;
-  font-size: 14px;
-  margin-bottom: 2px;
-}
-
-.dropzone-inner span {
-  font-size: 12px;
-  color: var(--muted);
-}
+.upload-hint { margin-top: 5px; }
 
 .source-info {
   margin-top: 12px;

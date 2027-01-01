@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Illu-Yo</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%238b2635'/%3E%3Crect x='14' y='14' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Crect x='33' y='14' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='14' y='33' width='15' height='15' rx='3' fill='%23fffdfb' opacity='0.55'/%3E%3Crect x='36' y='36' width='15' height='15' rx='3' fill='%23fffdfb'/%3E%3Cpath d='M10 31H54M31 10V54' stroke='%23f7f3ee' stroke-width='2' stroke-dasharray='3 3' opacity='0.75'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=20270101-11" />
+  <link rel="stylesheet" href="style.css?v=20270101-13" />
   <!-- JSZip for bulk ZIP download -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <!-- ImageTracerJS for bitmap to SVG vector tracing -->
@@ -25,7 +25,7 @@
           </svg>
         </div>
         <div>
-          <h1>Illu-Yo</h1>
+          <h1>Illu-Yo <span class="brand-category">이미지스탁</span></h1>
           <p>스톡 이미지 분리 및 규격 변환</p>
         </div>
       </div>
@@ -49,22 +49,21 @@
           <h2>1. 이미지 업로드</h2>
           <div class="input-mode-tabs" role="group" aria-label="작업 방식">
             <button type="button" class="btn secondary compact input-mode active" data-input-mode="sheet" aria-pressed="true" title="3×3 원본 시트를 요소별로 자르는 모드">그리드 분할</button>
-            <button type="button" class="btn secondary compact input-mode" data-input-mode="element" aria-pressed="false" title="이미 분리된 PNG를 한 파일씩 규격만 변환하는 모드">낱개 PNG 규격 변환</button>
+            <button type="button" class="btn secondary compact input-mode" data-input-mode="element" aria-pressed="false" title="이미 분리된 PNG를 한 파일씩 규격만 변환하는 모드">PNG 변환</button>
             <button type="button" class="btn secondary compact input-mode" data-input-mode="photo" aria-pressed="false" title="Adobe 실사·생성형 AI 사진을 고해상도 JPEG로 준비">사진 JPEG</button>
           </div>
           <p id="inputModeHint" class="hint mode-hint">원본 이미지 세트를 낱개 요소로 분리합니다.</p>
-          <label class="dropzone" id="dropzone">
-            <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp" multiple hidden />
-            <div class="dropzone-inner">
-              <div class="icon">🖼️</div>
-              <strong id="dropTitle">3×3 이미지 파일 선택 (다중 선택 가능)</strong>
-              <span>또는 여러 파일을 여기에 드래그 앤 드롭</span>
-            </div>
-          </label>
-          <label class="btn secondary" style="display:block; text-align:center; margin-top:10px; cursor:pointer;">
-            <input type="file" id="folderInput" webkitdirectory multiple hidden />
-            📁 폴더 일괄 선택 (배치 작업)
-          </label>
+          <div class="upload-actions">
+            <label class="dropzone" id="dropzone" title="이미지 파일을 여러 개 선택하거나 끌어놓으세요">
+              <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp" multiple hidden />
+              <strong id="dropTitle">이미지 선택</strong>
+            </label>
+            <label class="btn secondary upload-folder" title="폴더에 있는 파일을 일괄 선택합니다">
+              <input type="file" id="folderInput" webkitdirectory multiple hidden />
+              폴더 선택
+            </label>
+          </div>
+          <p class="hint upload-hint">파일 다중 선택 · 드래그 앤 드롭 가능</p>
           <div id="sourceInfo" class="source-info hidden"></div>
         </section>
 
@@ -174,8 +173,8 @@
           </div>
 
           <div class="control-group sheet-only">
-            <label for="prefixInput">파일명 접두사</label>
-            <input type="text" id="prefixInput" value="element" placeholder="예: christmas_2026" />
+            <label for="prefixInput">파일명 접두사 (선택)</label>
+            <input type="text" id="prefixInput" placeholder="기본: 원본 파일명" title="한 장의 시트만 선택했을 때 파일명을 직접 지정합니다. 여러 시트는 각 원본 파일명을 유지합니다." />
           </div>
 
           <button id="processBtn" class="btn primary" disabled>요소 분리 및 규격 변환</button>
@@ -217,6 +216,6 @@
   </div>
 
   <script src="background.js?v=20270101-11"></script>
-  <script src="app.js?v=20270101-11"></script>
+  <script src="app.js?v=20270101-13"></script>
 </body>
 </html>
